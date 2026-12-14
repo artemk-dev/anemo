@@ -135,15 +135,18 @@ test('a project narrows the chat list, and new chats start in it', async ({ page
     await createChat(page, { title: outside })
 
     // Choose the project with the chip over a new chat (part of Chats): only its
-    // chats are listed in the Chats panel, whose chip for it is on.
+    // chats are listed in the Chats panel, whose project dropdown names it too.
     await page.goto('/')
     const switcher = page.getByRole('main').getByRole('group', { name: 'Filters' }).getByRole('button', { name: /^Showing / })
     await expect(switcher).toHaveAccessibleName('Showing All projects')
     await switcher.click()
     await page.getByRole('menuitemradio', { name }).click()
-    await expect(page.getByRole('button', { name: `Showing ${name}` })).toBeVisible()
+    await expect(switcher).toHaveAccessibleName(`Showing ${name}`)
     const chats = page.getByTestId('context-panel')
-    await expect(chats.getByRole('group', { name: 'Project' }).getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true')
+    const dropdown = chats.getByRole('button', { name: /^Showing / })
+    await expect(dropdown).toHaveAccessibleName(`Showing ${name}`)
+    // The old pills are gone.
+    await expect(chats.getByRole('group', { name: 'Project' })).toHaveCount(0)
     await expect(chats.getByRole('link', { name: inside })).toBeVisible()
     await expect(chats.getByRole('link', { name: outside })).toHaveCount(0)
 
@@ -164,11 +167,15 @@ test('a project narrows the chat list, and new chats start in it', async ({ page
     await expect(chats.getByRole('link', { name: outside })).toBeVisible()
     await expect(chats.getByRole('link', { name: inside })).toHaveCount(0)
 
-    // All, the panel's first chip: everything together.
-    await chats.getByRole('group', { name: 'Project' }).getByRole('button', { name: 'All', exact: true }).click()
+    // All projects, from the panel's dropdown: everything together, and the page's chip follows.
+    await dropdown.click()
+    // Its own list (the header's, just closed, can still be in the page while it fades out).
+    const list = page.locator(`[id="${await dropdown.getAttribute('aria-controls')}"]`)
+    await list.getByRole('menuitemradio', { name: 'All projects' }).click()
     await expect(chats.getByRole('link', { name: outside })).toBeVisible()
     await expect(chats.getByRole('link', { name: inside })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Showing All projects' })).toBeVisible()
+    await expect(dropdown).toHaveAccessibleName('Showing All projects')
+    await expect(switcher).toHaveAccessibleName('Showing All projects')
   } finally {
     await deleteChats(page, name)
     if (projectId) await page.request.delete(`/api/projects/${projectId}`)

@@ -20,7 +20,7 @@ export const SCOPE_STORAGE_KEY = 'anemo-project'
 
 /**
  * What the app shows, chosen with the project chip on any page (and the Chats panel's
- * project chips): one setting for every page (spec 30 §1), so picking a project on Tasks
+ * project dropdown): one setting for every page (spec 30 §1), so picking a project on Tasks
  * shows it on Chats, Docs, Calendar, Code, the Inbox, Home and Files too:
  *  - All projects (the default): everything together,
  *  - Uncategorized: only what is in no project,

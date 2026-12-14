@@ -26,7 +26,7 @@ import { getSlots, subscribe } from './topBarSlots'
  * Where there is no top bar (a page rendered on its own, as in a test), it is all shown in
  * place instead. `inline` shows it in place too.
  */
-export function PageHeader({ title, count, detail, chips, chipsClassName, hideScope = false, primary, menu, menuLabel, before, after, inline = false, children }: {
+export function PageHeader({ title, count, detail, chips, chipsClassName, primary, menu, menuLabel, before, after, inline = false, children }: {
   title: ReactNode
   /** A short muted note after the title: how many there are ("13 open"). Hidden on a phone. */
   count?: ReactNode
@@ -36,8 +36,6 @@ export function PageHeader({ title, count, detail, chips, chipsClassName, hideSc
   chips?: ReactNode
   /** The chips row's classes, for a page whose top is not the content column (the documents list). */
   chipsClassName?: string
-  /** Omit the shared project scope chip when the page already renders inline project chips. */
-  hideScope?: boolean
   /** The page's one main button (a `Button variant="primary"`). */
   primary?: ReactNode
   /** Everything else the page can do, in the "⋯" menu. */
@@ -78,7 +76,7 @@ export function PageHeader({ title, count, detail, chips, chipsClassName, hideSc
       {actions && <PageActions actions={actions} label={menuLabel} />}
     </>
   ) : null
-  const row = <PageChips className={chipsClassName} hideScope={hideScope}>{chips}</PageChips>
+  const row = <PageChips className={chipsClassName}>{chips}</PageChips>
 
   if (inline || !start || !end) {
     return (
@@ -106,14 +104,13 @@ export function PageHeader({ title, count, detail, chips, chipsClassName, hideSc
  * filter by project), then the page's own. Nothing when there are none. <PageHeader> draws
  * it; a page without one (Home on a wide screen) can use it directly.
  */
-export function PageChips({ children, className, hideScope = false }: { children?: ReactNode; className?: string; hideScope?: boolean }) {
+export function PageChips({ children, className }: { children?: ReactNode; className?: string }) {
   const scope = useContext(ScopeChipContext)
-  const shownScope = hideScope ? null : scope
-  if (!shownScope && !children) return null
+  if (!scope && !children) return null
   return (
     <div role="group" aria-label={t('Filters')} data-page-chips
       className={className ?? 'mb-3 flex flex-wrap items-center gap-2 md:mb-4'}>
-      {shownScope}
+      {scope}
       {children}
     </div>
   )

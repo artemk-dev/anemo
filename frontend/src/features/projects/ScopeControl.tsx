@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router'
 import { Check, ChevronDown, CircleDashed, Layers, Settings2 } from 'lucide-react'
 import { useProjects } from '@/features/tasks/api'
 import { cn } from '@/lib/cn'
-import { useProjectStore, useScope } from './projectStore'
+import { useProjectStore, useScope } from '@/app/projectStore'
 import { t } from '@/lib/i18n'
 
 const ITEM =
@@ -33,9 +33,12 @@ function Choice({ checked, mark, label, hint, onSelect }: {
  * What a page shows, as one button that names it and opens the choices: All projects
  * (the default), Uncategorized (only what is in no project), or one project. Each page
  * keeps its own choice (projectStore).
- * It is the first chip of the page's row of filters (<PageChips>).
+ * `variant="pill"` (the default) is the first chip of the page's row of filters (<PageChips>);
+ * `variant="field"` is a full-width field that sits under the Chats panel's filter input and
+ * looks like it.
  */
-export function ScopeControl({ className }: { className?: string }) {
+export function ScopeControl({ className, variant = 'pill' }: { className?: string; variant?: 'pill' | 'field' }) {
+  const field = variant === 'field'
   const navigate = useNavigate()
   const projects = useProjects()
   const scope = useScope()
@@ -57,7 +60,8 @@ export function ScopeControl({ className }: { className?: string }) {
 
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
-      {/* A pill as tall as the page's other filter pills; the area that takes a tap reaches a little past it on touch screens. */}
+      {/* A pill as tall as the page's other filter pills (the area that takes a tap reaches a little past it on touch screens),
+          or a field as tall as the filter input above it. */}
       <Popover.Trigger asChild>
           <button type="button"
             aria-label={back && current ? t('Back to {project}', { project: current.name }) : t('Showing {what}', { what: label })}
@@ -69,18 +73,22 @@ export function ScopeControl({ className }: { className?: string }) {
               e.preventDefault()
               back()
             }}
-            className={cn('relative flex h-8 min-w-0 max-w-48 items-center gap-1.5 rounded-full border border-border px-3 text-sm font-medium text-muted transition-colors',
-              'hover:border-border-strong hover:text-text pointer-coarse:before:absolute pointer-coarse:before:-inset-2',
+            className={cn('relative flex min-w-0 items-center border border-border text-sm transition-colors hover:border-border-strong',
+              field
+                ? 'h-9 w-full max-w-none gap-2 rounded-control bg-surface-2 px-2.5 text-text pointer-coarse:h-11'
+                : 'h-8 max-w-48 gap-1.5 rounded-full px-3 font-medium text-muted hover:text-text pointer-coarse:before:absolute pointer-coarse:before:-inset-2',
               back && 'border-dashed opacity-60 hover:opacity-100',
               open && 'border-border-strong text-text', className)}>
-            <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center [&>svg]:h-3.5 [&>svg]:w-3.5">{mark}</span>
-            <span className="min-w-0 truncate">{label}</span>
-            <ChevronDown className={cn('h-3 w-3 shrink-0 transition-transform', open && 'rotate-180')} />
+            <span className={cn('flex shrink-0 items-center justify-center', field ? 'h-4 w-4 text-muted [&>svg]:h-4 [&>svg]:w-4' : 'h-3.5 w-3.5 [&>svg]:h-3.5 [&>svg]:w-3.5')}>{mark}</span>
+            <span className={cn('min-w-0 truncate', field && 'flex-1 text-left')}>{label}</span>
+            <ChevronDown className={cn('shrink-0 transition-transform', field ? 'h-4 w-4 text-subtle' : 'h-3 w-3', open && 'rotate-180')} />
           </button>
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content align="start" sideOffset={6} collisionPadding={12}
-          className="pop z-50 max-h-[var(--radix-popover-content-available-height)] w-64 overflow-y-auto rounded-card border border-border bg-card p-1.5 shadow-float">
+          // The field's list is as wide as the field (inside the panel); the pill's has a width of its own.
+          className={cn('pop z-50 max-h-[var(--radix-popover-content-available-height)] max-w-[var(--radix-popover-content-available-width)] overflow-y-auto rounded-card border border-border bg-card p-1.5 shadow-float',
+            field ? 'w-[var(--radix-popover-trigger-width)]' : 'w-64')}>
           <div role="menu" aria-label={t('Show')}>
             <Choice checked={scope.kind === 'all'} mark={<Layers />} label={t('All projects')} hint={t('Everything')}
               onSelect={() => choose(() => setView('all'))} />

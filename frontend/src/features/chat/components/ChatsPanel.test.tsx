@@ -79,39 +79,46 @@ describe('the Chats panel', () => {
     await vi.waitFor(() => expect(useConversations.mock.calls.at(-1)?.[0]).toBe('plan'))
   })
 
-  it('a project chip filters the list and is the Chats choice, so a new chat goes into it', async () => {
+  it('the project dropdown filters the list and is the Chats choice, so a new chat goes into it', async () => {
     show([], [project('p1', 'Anemo'), project('p2', 'Tech')])
-    const chips = screen.getByRole('group', { name: 'Project' })
-    expect(within(chips).getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true')
+    const field = screen.getByRole('button', { name: 'Showing All projects' })
     expect(lastFilters()).toEqual({ noProject: false })
-    await userEvent.click(within(chips).getByRole('button', { name: 'Anemo' }))
+    await userEvent.click(field)
+    await userEvent.click(within(screen.getByRole('menu', { name: 'Show' })).getByRole('menuitemradio', { name: 'Anemo' }))
     expect(useProjectStore.getState().scope).toEqual({ projectId: 'p1', view: 'all' })
     expect(lastFilters()).toEqual({ projectId: 'p1' })
-    expect(within(chips).getByRole('button', { name: 'Anemo' })).toHaveAttribute('aria-pressed', 'true')
-    // The chosen chip again (or All) goes back to every chat.
-    await userEvent.click(within(chips).getByRole('button', { name: 'Anemo' }))
-    expect(useProjectStore.getState().scope).toEqual({ projectId: null, view: 'all' })
+    expect(screen.getByRole('button', { name: 'Showing Anemo' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Showing Anemo' }))
+    await userEvent.click(within(screen.getByRole('menu', { name: 'Show' })).getByRole('menuitemradio', { name: 'Uncategorized' }))
+    expect(lastFilters()).toEqual({ noProject: true })
   })
 
-  it('shows a few project chips and the rest behind +N', async () => {
+  it('lists every project in the dropdown, however many there are (no pills, no +N)', async () => {
     show([], ['A', 'B', 'C', 'D', 'E'].map((n) => project(n, n)))
-    const chips = screen.getByRole('group', { name: 'Project' })
-    expect(within(chips).getAllByRole('button').map((b) => b.textContent)).toEqual(['All', 'A', 'B', 'C', '+2'])
-    await userEvent.click(within(chips).getByRole('button', { name: '+2' }))
-    expect(within(chips).getAllByRole('button').map((b) => b.textContent)).toEqual(['All', 'A', 'B', 'C', 'D', 'E'])
-  })
-
-  it('keeps a chosen project past the first few among the chips', () => {
-    useProjectStore.setState({ scope: { projectId: 'E', view: 'all' } })
-    show([], ['A', 'B', 'C', 'D', 'E'].map((n) => project(n, n)))
-    const chips = screen.getByRole('group', { name: 'Project' })
-    expect(within(chips).getAllByRole('button').map((b) => b.textContent)).toEqual(['All', 'A', 'B', 'C', 'E', '+1'])
-    expect(within(chips).getByRole('button', { name: 'E' })).toHaveAttribute('aria-pressed', 'true')
-  })
-
-  it('without projects has no chips', () => {
-    show([chat('a', at(0))])
     expect(screen.queryByRole('group', { name: 'Project' })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: /^Showing / }))
+    const items = within(screen.getByRole('menu', { name: 'Show' })).getAllByRole('menuitemradio')
+    expect(items.map((b) => b.getAttribute('aria-label'))).toEqual(['All projects', 'Uncategorized', 'A', 'B', 'C', 'D', 'E'])
+  })
+
+  it('is a full-width field under the filter, like it', () => {
+    show([], [project('p1', 'Anemo')])
+    const field = screen.getByRole('button', { name: 'Showing All projects' })
+    expect(field).toHaveClass('w-full', 'h-9', 'rounded-control', 'bg-surface-2')
+    // After the filter field in the page's order.
+    const filter = screen.getByRole('textbox', { name: 'Filter chats' })
+    expect(filter.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('without projects has no dropdown', () => {
+    show([chat('a', at(0))])
+    expect(screen.queryByRole('button', { name: /^Showing / })).toBeNull()
+  })
+
+  it('without projects still shows the dropdown while Uncategorized is chosen, to get back', () => {
+    useProjectStore.setState({ scope: { projectId: null, view: 'uncategorized' } })
+    show([chat('a', at(0))])
+    expect(screen.getByRole('button', { name: 'Showing Uncategorized' })).toBeInTheDocument()
   })
 })
 
@@ -151,11 +158,11 @@ describe('a phone’s Chats page (the panel as a page)', () => {
     await vi.waitFor(() => expect(useConversations.mock.calls.at(-1)?.[0]).toBe(''))
   })
 
-  it('shows every project chip, in a row that scrolls', () => {
-    show([], ['A', 'B', 'C', 'D', 'E'].map((n) => project(n, n)), 'page')
-    const chips = screen.getByRole('group', { name: 'Project' })
-    expect(within(chips).getAllByRole('button').map((b) => b.textContent)).toEqual(['All', 'A', 'B', 'C', 'D', 'E'])
-    expect(chips).toHaveClass('overflow-x-auto')
+  it('has no project pills or dropdown of its own: the page header shows the project chip', () => {
+    show([], ['A', 'B', 'C'].map((n) => project(n, n)), 'page')
+    expect(screen.queryByRole('group', { name: 'Project' })).toBeNull()
+    // No ScopeChipContext here (AppLayout provides it), so nothing names the scope.
+    expect(screen.queryByRole('button', { name: /^Showing / })).toBeNull()
   })
 })
 

@@ -1,11 +1,11 @@
 /**
  * The Chats panel beside the rail (spec 28 §2): the chat list of the Chats place, with a
- * filter, the project chips and the chats in groups (Pinned, Today, Yesterday, This
- * week, Older). A chip filters the list and is the Chats page's project choice, so a
- * new chat started from here goes into that project.
+ * filter, the project dropdown (the app's ScopeControl) and the chats in groups (Pinned,
+ * Today, Yesterday, This week, Older). The project chosen filters the list, so a new chat
+ * started from here goes into that project.
  *
  * `variant="page"`: a phone's Chats (spec 28 §3), the list full screen. The title and a
- * search button are in the top bar, the chips scroll sideways, and each chat is a taller
+ * search button are in the top bar, the project chip is the page's (<PageHeader>), and each chat is a taller
  * row with its time (and the matching text while searching); opening one pushes the chat,
  * whose back button returns here. A tablet upright (spec 28 §4) shows the same list,
  * with the filter field always there and New chat as the page's button (it has no ＋ tab).
@@ -13,9 +13,10 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { ListChecks, Loader2, Plus, Search, Star, Timer, X } from 'lucide-react'
-import { useProjectStore, useScope } from '@/app/projectStore'
+import { useScope } from '@/app/projectStore'
 import { Button } from '@/components/ui/Button'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { ScopeControl } from '@/features/projects/ScopeControl'
 import { type Project, useProjects } from '@/features/tasks/api'
 import { useDeviceClass } from '@/hooks/useDeviceClass'
 import { useShiftHeld } from '@/hooks/useShiftHeld'
@@ -24,9 +25,6 @@ import { formatListTime } from '@/lib/format'
 import { msg, t } from '@/lib/i18n'
 import { type Conversation, useConversations, usePrefetchChat } from '../api'
 import { ChatRow } from './ChatRow'
-
-/** How many project chips show before "+N". */
-const CHIPS = 3
 
 export type AgeGroup = 'temporary' | 'pinned' | 'today' | 'yesterday' | 'week' | 'older'
 
@@ -60,19 +58,6 @@ export function groupByAge<T extends Pick<Conversation, 'temporary' | 'pinned' |
     by.set(group, [...(by.get(group) ?? []), chat])
   }
   return ORDER.filter((g) => by.has(g)).map((group) => ({ group, chats: by.get(group)! }))
-}
-
-function Chip({ on, label, color, large, onClick }: { on: boolean; label: string; color?: string; large?: boolean; onClick: () => void }) {
-  return (
-    <button type="button" aria-pressed={on} onClick={onClick}
-      className={cn('flex min-w-0 shrink-0 items-center gap-1.5 rounded-full border font-medium transition-colors',
-        // A phone's page: the area that takes a tap reaches into the gap around it (44px).
-        large ? 'relative h-8 max-w-40 px-3 text-sm before:absolute before:inset-x-0 before:-inset-y-1.5' : 'relative h-7 max-w-36 px-2.5 text-sm touch-target pointer-coarse:h-9',
-        on ? 'border-transparent bg-accent-soft text-accent' : 'border-border/70 bg-surface-2/40 text-muted hover:border-border-strong hover:text-text')}>
-      {color && <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />}
-      <span className="truncate">{label}</span>
-    </button>
-  )
 }
 
 /** The text typed in the filter, a moment after the last key. */
@@ -113,14 +98,12 @@ export function ChatsPanel({ className, variant = 'panel' }: { className?: strin
   const phone = useDeviceClass().device === 'phone'
   const navigate = useNavigate()
   const scope = useScope('chats')
-  const setProjectId = useProjectStore((s) => s.setProjectId)
-  const setView = useProjectStore((s) => s.setView)
   const allProjects = useProjects().data ?? []
-  const projects = allProjects.filter((p) => !p.archived)
+  // Without projects the dropdown is only clutter; once off All projects it stays, to come back.
+  const showScope = allProjects.some((p) => !p.archived) || scope.kind !== 'all'
   const [filter, setFilter] = useState('')
   // A phone's page: the filter field shows once the search button is pressed.
   const [searching, setSearching] = useState(false)
-  const [allChips, setAllChips] = useState(false)
   const q = useSettled(filter.trim())
   const conversations = useConversations(q, scope.kind === 'project' ? { projectId: scope.project.id } : { noProject: scope.kind === 'uncategorized' })
   const chats = conversations.data ?? []
@@ -128,12 +111,6 @@ export function ChatsPanel({ className, variant = 'panel' }: { className?: strin
   // Holding Shift over the list puts a delete button on every chat (no confirmation).
   const shift = useShiftHeld()
 
-  // The chosen project stays among the chips shown, also when it is past the first few.
-  // A phone's chips scroll sideways: all of them.
-  const chosen = scope.kind === 'project' ? scope.project.id : null
-  const first = projects.slice(0, CHIPS)
-  const shown = allChips || page ? projects : chosen && !first.some((p) => p.id === chosen) ? [...first, ...projects.filter((p) => p.id === chosen)] : first
-  const hidden = projects.length - shown.length
   const projectOf = (c: Conversation) => (c.project_id ? allProjects.find((p) => p.id === c.project_id) : undefined)
   const closeSearch = () => {
     setSearching(false)
@@ -144,8 +121,6 @@ export function ChatsPanel({ className, variant = 'panel' }: { className?: strin
     <section aria-label={t('Chats')} className={cn('flex min-h-0 flex-col', !page && 'h-full', className)}>
       {page ? (
         <PageHeader title={t('Chats')}
-          // Inline project chips below already filter by project, so avoid duplicating the scope dropdown.
-          hideScope={projects.length > 0}
           primary={!phone ? (
             <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => void navigate('/')}>{t('New chat')}</Button>
           ) : (
@@ -178,17 +153,8 @@ export function ChatsPanel({ className, variant = 'panel' }: { className?: strin
               className={cn('min-w-0 flex-1 bg-transparent placeholder:text-subtle focus:outline-none', page ? 'text-base' : 'text-sm')} />
           </label>
         )}
-        {projects.length > 0 && (
-          <div role="group" aria-label={t('Project')}
-            className={cn('flex gap-1.5', page ? 'no-scrollbar -mx-4 overflow-x-auto px-4 py-1' : 'mt-2 flex-wrap')}>
-            <Chip large={page} on={scope.kind === 'all'} label={t('All')} onClick={() => setView('all', 'chats')} />
-            {shown.map((p) => (
-              <Chip key={p.id} large={page} on={p.id === chosen} label={p.name} color={p.color}
-                onClick={() => (p.id === chosen ? setView('all', 'chats') : setProjectId(p.id, 'chats'))} />
-            ))}
-            {hidden > 0 && <Chip on={false} label={t('+{n}', { n: hidden })} onClick={() => setAllChips(true)} />}
-          </div>
-        )}
+        {/* A page shows the project chip in its header (<PageHeader>); the panel has none. */}
+        {!page && showScope && <ScopeControl variant="field" className="mt-2" />}
       </div>
       <div className={cn('group/list mt-1.5 min-h-0 flex-1', page ? 'px-3 pb-4' : 'overflow-y-auto px-2 pb-3')}>
         {groups.map(({ group, chats: inGroup }) => (
