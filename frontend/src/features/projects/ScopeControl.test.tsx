@@ -3,18 +3,18 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { projectsKey, type Project } from '@/features/tasks/api'
-import { useProjectStore } from './projectStore'
+import { useProjectStore } from '@/app/projectStore'
 import { ScopeControl } from './ScopeControl'
 
 const project = (id: string, name: string, archived = false) => ({ id, name, color: '#1f9d6b', archived }) as Project
 
-function show(projects: Project[] = [project('p1', 'Thesis'), project('p2', 'Old', true)]) {
+function show(projects: Project[] = [project('p1', 'Thesis'), project('p2', 'Old', true)], variant?: 'pill' | 'field') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   client.setQueryData(projectsKey, projects)
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <ScopeControl />
+        <ScopeControl variant={variant} />
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -34,6 +34,25 @@ beforeEach(() => {
 })
 
 describe('ScopeControl', () => {
+  it('is a pill by default (the page chips)', () => {
+    show()
+    const chip = screen.getByRole('button', { name: 'Showing All projects' })
+    expect(chip).toHaveClass('rounded-full', 'max-w-48')
+    expect(chip).not.toHaveClass('w-full')
+  })
+
+  it('as a field it fills its row like an input, and its list is as wide and chooses the same way', async () => {
+    show(undefined, 'field')
+    const field = screen.getByRole('button', { name: 'Showing All projects' })
+    expect(field).toHaveClass('w-full', 'max-w-none', 'h-9', 'pointer-coarse:h-11', 'rounded-control', 'border-border', 'bg-surface-2', 'px-2.5')
+    expect(field).not.toHaveClass('rounded-full')
+    const menu = await openMenu()
+    expect(menu.parentElement).toHaveClass('w-[var(--radix-popover-trigger-width)]')
+    await userEvent.click(within(menu).getByRole('menuitemradio', { name: 'Thesis' }))
+    expect(scope()).toEqual({ projectId: 'p1', view: 'all' })
+    expect(screen.getByRole('button', { name: 'Showing Thesis' })).toBeInTheDocument()
+  })
+
   it('starts on All projects, and says so on the chip', async () => {
     show()
     expect(screen.getByRole('button', { name: 'Showing All projects' })).toBeInTheDocument()
