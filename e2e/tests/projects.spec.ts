@@ -169,7 +169,9 @@ test('a project narrows the chat list, and new chats start in it', async ({ page
 
     // All projects, from the panel's dropdown: everything together, and the page's chip follows.
     await dropdown.click()
-    await page.getByRole('menuitemradio', { name: 'All projects' }).click()
+    // Its own list (the header's, just closed, can still be in the page while it fades out).
+    const list = page.locator(`[id="${await dropdown.getAttribute('aria-controls')}"]`)
+    await list.getByRole('menuitemradio', { name: 'All projects' }).click()
     await expect(chats.getByRole('link', { name: outside })).toBeVisible()
     await expect(chats.getByRole('link', { name: inside })).toBeVisible()
     await expect(dropdown).toHaveAccessibleName('Showing All projects')
