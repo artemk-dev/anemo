@@ -27,6 +27,7 @@ from app.features.calendar.schemas import EventIn, OccurrenceIn
 from app.features.documents import router as docs
 from app.features.documents import search, service, sketch
 from app.features.mcp.access import ScopedServer, allowed, grants
+from app.features.mcp.oauth import challenge
 from app.features.memory import router as memory
 from app.features.memory.schemas import Kind, MemoryIn, MemoryPatch
 from app.features.tasks import router as tasks
@@ -430,7 +431,9 @@ def mount_external_mcp(app: FastAPI) -> None:
                 )
         except Unauthorized:
             await JSONResponse(
-                {"error": "Invalid or missing MCP key"}, 401, headers={"WWW-Authenticate": "Bearer"}
+                {"error": "Invalid or missing MCP key"},
+                401,
+                headers={"WWW-Authenticate": challenge()},
             )(scope, receive, send)
             return
         marker = allowed.set(grants(principal.mcp_permissions or {}))

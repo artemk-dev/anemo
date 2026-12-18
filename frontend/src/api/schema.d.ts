@@ -11450,6 +11450,8 @@ export interface components {
         };
         /** NewTokenOut */
         NewTokenOut: {
+            /** Oauth Redirect Uri */
+            oauth_redirect_uri?: string | null;
             mcp_permissions?: components["schemas"]["McpPermissions"] | null;
             /**
              * Id
@@ -15239,6 +15241,8 @@ export interface components {
         };
         /** TokenIn */
         TokenIn: {
+            /** Oauth Redirect Uri */
+            oauth_redirect_uri?: string | null;
             mcp_permissions?: components["schemas"]["McpPermissions"] | null;
             /**
              * Mcp Only
@@ -15250,6 +15254,8 @@ export interface components {
         };
         /** TokenOut */
         TokenOut: {
+            /** Oauth Redirect Uri */
+            oauth_redirect_uri?: string | null;
             mcp_permissions?: components["schemas"]["McpPermissions"] | null;
             /**
              * Id

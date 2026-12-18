@@ -19,9 +19,9 @@ vi.mock('./api', () => ({
   useCreateToken: () => ({
     isPending: false,
     isError: false,
-    mutate: (body: { name: string; mcp_only: boolean }, opts: { onSuccess: (t: { token: string }) => void }) => {
+    mutate: (body: { name: string; mcp_only: boolean; oauth_redirect_uri?: string }, opts: { onSuccess: (t: { token: string }) => void }) => {
       create(body)
-      opts.onSuccess({ token: body.mcp_only ? 'mcp_secret' : 'anemo_secret-value' })
+      opts.onSuccess({ ...(body.oauth_redirect_uri && { id: 'client-id', oauth_redirect_uri: body.oauth_redirect_uri }), token: body.mcp_only ? 'mcp_secret' : 'anemo_secret-value' })
     },
   }),
   useRevokeToken: () => ({ mutate: revoke }),
@@ -65,6 +65,23 @@ describe('the tokens card', () => {
       mcp_permissions: { notes: 'off', tasks: 'off', memories: 'read', calendar: 'off' },
     })
     expect(screen.getByText(window.location.origin + '/api/external/mcp')).toBeInTheDocument()
+  })
+
+  it('registers an OAuth client with an exact callback and separate credentials', async () => {
+    render(<TokensCard />)
+    await userEvent.type(screen.getByLabelText('Name'), 'Gemini')
+    await userEvent.click(screen.getByRole('checkbox', { name: /MCP only/ }))
+    await userEvent.click(screen.getByRole('checkbox', { name: /Use OAuth/ }))
+    await userEvent.click(screen.getByRole('combobox', { name: 'Tasks' }))
+    await userEvent.click(screen.getByRole('option', { name: 'Read only' }))
+    const submit = screen.getByRole('button', { name: 'Create OAuth client' })
+    expect(submit).toBeDisabled()
+    await userEvent.type(screen.getByLabelText(/Redirect URI/), 'https://example.org/callback')
+    await userEvent.click(submit)
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ oauth_redirect_uri: 'https://example.org/callback' }))
+    expect(screen.getByText('client-id')).toBeInTheDocument()
+    expect(screen.getByText(/OAuth client secret/)).toBeInTheDocument()
+    expect(screen.queryByText(/Bearer token/)).not.toBeInTheDocument()
   })
 
   it('edits permissions without replacing the MCP key', async () => {

@@ -43,6 +43,11 @@ class ApiToken(Base, IdMixin):
     __tablename__ = "api_tokens"
 
     mcp_permissions: Mapped[dict[str, str] | None] = mapped_column(JSONB(none_as_null=True))
+    oauth_redirect_uri: Mapped[str | None] = mapped_column(String(2048))
+    access_hash: Mapped[str | None] = mapped_column(String(64), unique=True, index=True)
+    access_expires: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    refresh_hash: Mapped[str | None] = mapped_column(String(64))
+    refresh_expires: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     name: Mapped[str] = mapped_column(String(100))
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     # The first characters of the token, so a list can tell tokens apart.

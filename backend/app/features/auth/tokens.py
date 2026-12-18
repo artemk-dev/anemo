@@ -76,7 +76,19 @@ async def principal(
     (code `invalid_token`) for an unknown or revoked token."""
     if raw.startswith(MCP_PREFIX) != mcp_only:
         raise Unauthorized("Wrong token scope", code="invalid_token")
-    token = await find(db, raw)
+    if mcp_only and raw.startswith("mcp_access_"):
+        token = await db.scalar(
+            select(ApiToken).where(
+                ApiToken.access_hash == hash_token(raw),
+                ApiToken.access_expires > datetime.now(UTC),
+                ApiToken.oauth_redirect_uri.is_not(None),
+            )
+        )
+    else:
+        token = await find(db, raw)
+        # An OAuth client secret authenticates the exchange only, never a resource call.
+        if token is not None and token.oauth_redirect_uri is not None:
+            token = None
     if token is None:
         raise Unauthorized("This token is not valid (revoked or mistyped)", code="invalid_token")
     permissions = token.mcp_permissions

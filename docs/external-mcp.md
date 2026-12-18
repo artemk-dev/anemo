@@ -6,7 +6,33 @@ services directly and don't start a model turn or Antigravity job. Existing Anem
 automations can still react to changes and incur their own usage. Your client and
 provider determine which subscription, quota or API billing applies.
 
-## Connect a client
+## Connect Gemini with OAuth
+
+1. In Gemini's **Connect to an MCP server** dialog, enter the HTTPS URL ending
+   in `/api/external/mcp`. Expand **Additional settings** and choose **Copy redirect URI**.
+2. In Anemo open **Settings → General → Extension and device tokens**. Enter a
+   name, check **MCP only** and **Use OAuth**, then paste the exact redirect URI.
+   Verify this is the address copied from the app you trust.
+3. Select permissions and choose **Create OAuth client**. Paste the client ID and
+   one-time client secret into the matching fields in Gemini. Existing bearer keys
+   cannot be used as OAuth credentials.
+4. Choose **Next**. Check that the consent page is on your own Anemo domain and
+   the requested permissions and redirect URI match. Confirm with your Anemo password
+   on that page only. Choose **Allow access** to return to Gemini.
+
+Use one registration per connection. A new authorization replaces the previous grant.
+Access tokens last an hour. Refresh tokens rotate on use and expire after 90 days
+of inactivity. Edit access or revoke the connection on the same Anemo settings card.
+The client secret alone cannot call tools.
+
+For deployment set `PUBLIC_URL` to the exact external HTTPS origin. Route
+`/.well-known/oauth-protected-resource` (including its subpaths),
+`/.well-known/oauth-authorization-server`, `/api/oauth/*` and `/api/external/mcp`
+to Anemo. An external login page or a proxy blocking dot-prefixed paths can break
+discovery. Check that the metadata URLs return JSON and the MCP endpoint returns
+a 401 with a Bearer challenge when called without a token.
+
+## Connect a bearer-token client
 
 1. In **Settings → General → Extension and device tokens**, enter the client name,
    select **MCP only**, choose access for each category and click **Create token**.
@@ -59,13 +85,13 @@ that supports environment variable expansion.
 }
 ```
 
-### Native Gemini, ChatGPT and Claude apps
+### Other native clients
 
-Check whether your particular app and account support custom remote MCP servers
-with bearer authentication and write tools. CLI support does not imply native app
-support. If the app offers only OAuth or anonymous access, direct connection with
-this key won't work. Use a compatible client or a trusted gateway that authenticates
-users and keeps the key server-side. Anemo does not provide an OAuth issuer here.
+Anemo supports manually registered confidential clients with HTTPS callbacks,
+authorization code flow, optional S256 PKCE and client secret authentication
+via HTTP Basic or form fields. Clients that require dynamic client registration
+or public clients without a secret need a different integration. Tool and write
+support depends on the client and account.
 
 ## Permissions
 
@@ -111,7 +137,7 @@ see upcoming events in one call. Disabled sections are omitted. The optional
 
 ## Deployment and safety
 
-Apply migration `0105` before starting the updated API. Existing MCP keys retain
+Apply migrations through `0106` before starting the updated API. Existing MCP keys retain
 edit access to notes and tasks only. For compatibility, creating a key through
 the REST API with `mcp_only: true` and no permission object uses those same grants.
 With an explicit `mcp_permissions` object, omitted categories are off. For example,

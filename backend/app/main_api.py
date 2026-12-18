@@ -26,6 +26,7 @@ from app.core.logging import configure_logging
 from app.core.redis import close_redis
 from app.features.auth.service import warn_if_plaintext_password
 from app.features.mcp.external import mount_external_mcp
+from app.features.mcp.oauth import router as oauth_router
 from app.features.triggers import files_hook
 from app.features.triggers import listener as trigger_listener
 from app.workspace import scratch
@@ -62,6 +63,7 @@ def create_app() -> FastAPI:
     app.add_middleware(GZipMiddleware, minimum_size=1024)
     app.add_middleware(ServerTimeMiddleware)  # X-Server-Time on every API response
     app.include_router(api_router)
+    app.include_router(oauth_router)
     mount_external_mcp(app)
     _mount_spa(app, Path(settings.static_dir))
     return app

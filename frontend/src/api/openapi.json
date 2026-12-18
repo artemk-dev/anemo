@@ -39534,6 +39534,17 @@
       },
       "NewTokenOut": {
         "properties": {
+          "oauth_redirect_uri": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oauth Redirect Uri"
+          },
           "mcp_permissions": {
             "anyOf": [
               {
@@ -49671,6 +49682,18 @@
       },
       "TokenIn": {
         "properties": {
+          "oauth_redirect_uri": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oauth Redirect Uri"
+          },
           "mcp_permissions": {
             "anyOf": [
               {
@@ -49702,6 +49725,17 @@
       },
       "TokenOut": {
         "properties": {
+          "oauth_redirect_uri": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oauth Redirect Uri"
+          },
           "mcp_permissions": {
             "anyOf": [
               {
