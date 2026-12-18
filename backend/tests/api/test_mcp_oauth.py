@@ -47,10 +47,14 @@ def params(key):
 async def consent(authed, key, decision="allow"):
     page = await authed.get(AUTH, params=params(key))
     assert page.status_code == 200 and "Gemini" in page.text and key["token"] not in page.text
+    assert page.headers["referrer-policy"] == "strict-origin"
     handle = re.search('name="request_id" value="([^"]+)"', page.text)[1]
-    response = await authed.post(
-        AUTH, data={"request_id": handle, "decision": decision, "password": TEST_PASSWORD}
-    )
+    data = {"request_id": handle, "decision": decision, "password": TEST_PASSWORD}
+    for origin in ("null", "https://untrusted.example"):
+        blocked = await authed.post(AUTH, data=data, headers={"Origin": origin})
+        assert blocked.status_code == 403 and blocked.json()["error"]["code"] == "bad_origin"
+    response = await authed.post(AUTH, data=data, headers={"Origin": "http://testserver"})
+    assert response.headers["referrer-policy"] == "no-referrer"
     assert response.status_code == 303
     redirect = response.headers["location"]
     assert redirect.startswith(URI + "?")

@@ -173,7 +173,9 @@ small{{overflow-wrap:anywhere}}li{{text-transform:capitalize}}
 autocomplete="current-password" required maxlength="500"></label>
 <button name="decision" value="allow">Allow access</button>
 <button name="decision" value="deny" formnovalidate>Cancel</button></form></main></html>""",
-        headers=HEADERS,
+        # no-referrer makes browsers send Origin: null on the form POST. Keep the
+        # origin for CSRF validation without exposing the authorization query string.
+        headers={**HEADERS, "Referrer-Policy": "strict-origin"},
     )
     page.set_cookie(
         "anemo_consent",
