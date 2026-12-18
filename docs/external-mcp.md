@@ -93,6 +93,33 @@ via HTTP Basic or form fields. Clients that require dynamic client registration
 or public clients without a secret need a different integration. Tool and write
 support depends on the client and account.
 
+## File work under a project
+
+Ask your assistant to “Find the Atlas project, create a task called Review budget
+with the finance tag, then file the meeting notes under Atlas.” If the assistant
+has an older tool list cached, refresh or reconnect the client first.
+
+- Call `list_projects` to get project names and IDs. Use `include_archived` to
+  include archived projects. This directory is available with notes, task or
+  calendar access and omits project instructions, chat counts and file contents.
+  A memories-only connection cannot list projects.
+- Pass the returned `project_id` to `create_task`, `create_note` or `create_event`.
+  Tags are an independent list of labels, e.g. `"tags": ["finance", "planning"]`.
+  Use `list_task_tags` to reuse existing task tags. Subtasks inherit their
+  parent's project unless you specify another.
+- Use `update_task` or `categorize_event` to change projects. Use
+  `clear_project: true` to unassign. Omit tags to preserve them or pass an empty
+  list to clear them. Categorizing a recurring event affects the series.
+- Anemo stores notes in project folders. With `project_id`, the optional
+  `folder` in `create_note` and `move_note` is relative to that project.
+  Use `set_note_tags` with the latest note hash to change just the tags.
+- Filter `list_tasks`, `list_events`, `list_notes`, `search_notes` or
+  `workspace_context` by `project_id`. Task lists also accept a single `tag`.
+  Project context omits global memories. Availability still checks the whole calendar.
+
+The directory only selects existing projects. Create missing projects in Anemo.
+Filters help organize results and do not restrict a key to one project.
+
 ## Permissions
 
 Use **Edit access** next to an MCP key to change its permissions without issuing a
@@ -106,10 +133,10 @@ permissions on direct calls.
 
 | Category | Read only | Read and create | Read, create and edit |
 | --- | --- | --- | --- |
-| Markdown notes | `list_notes`, `read_note`, `search_notes` | `create_note` | `update_note`, `append_note`, `move_note` |
-| Tasks | `list_tasks` | `create_task` | `update_task` |
+| Markdown notes | `list_notes`, `read_note`, `search_notes` | `create_note` | `update_note`, `append_note`, `move_note`, `set_note_tags` |
+| Tasks | `list_tasks`, `list_task_tags` | `create_task` | `update_task` |
 | Memories | `search_memories` | `create_memory` | `update_memory` |
-| Calendar | `list_events`, `check_availability` | `create_event` | `reschedule_event` |
+| Calendar | `list_events`, `check_availability` | `create_event` | `reschedule_event`, `categorize_event` |
 
 Calendar has one additional level, **Read, create, edit and cancel**, which adds
 `cancel_event`. There are no delete tools for notes, tasks or memories.

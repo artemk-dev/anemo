@@ -110,7 +110,9 @@ async def test_oauth_roundtrip(authed):
         listing = await tools(access)
         assert {item["name"] for item in listing.json()["result"]["tools"]} == {
             "list_tasks",
+            "list_task_tags",
             "workspace_context",
+            "list_projects",
         }
     refresh = {
         "grant_type": "refresh_token",

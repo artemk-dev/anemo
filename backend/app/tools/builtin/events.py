@@ -14,6 +14,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field, ValidationError, model_validator
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_sessionmaker
 from app.core.errors import AppError
@@ -21,6 +22,7 @@ from app.core.refs import ObjectRef, ref_url
 from app.features.calendar import recurrence, service
 from app.features.calendar.models import CalendarEvent
 from app.features.calendar.schemas import EventIn, OccurrenceIn
+from app.features.projects import service as projects
 from app.features.provenance import service as provenance
 from app.features.provenance.sources import ExternalKeyTaken
 from app.features.settings import service as settings_service
@@ -78,10 +80,25 @@ def _id(value: str) -> uuid.UUID | None:
 FIND_LIMIT = 200
 
 
+async def _project_id(
+    db: AsyncSession, name: str | None, default: uuid.UUID | None
+) -> uuid.UUID | None:
+    """Calendar access can file events under existing projects, never create projects."""
+    if name is None:
+        return default
+    if not name.strip():
+        return None
+    project = await projects.find(db, name)
+    if project is None:
+        raise AppError("Unknown project. Use list_projects to choose an existing project.")
+    return project.id
+
+
 class ListEventsInput(BaseModel):
-    start: date | None = Field(
-        None, description="First day (needed unless source, external_key or query is given)"
+    project: str | None = Field(
+        None, min_length=1, max_length=100, description="Existing project name"
     )
+    start: date | None = Field(None, description="First day (optional with a filter)")
     end: date | None = Field(None, description="Last day (default: 7 days after start)")
     source: str | None = Field(None, max_length=40, description=src.LIST_SOURCE)
     external_key: str | None = Field(None, max_length=200, description=src.LIST_EXTERNAL_KEY)
@@ -97,28 +114,33 @@ class ListEvents(Tool):
     name = "list_events"
     description = (
         "List the user's calendar events in a range of days (repeating events included). "
-        "With source, external_key, query or properties the range is optional: without one, "
-        "matching events are listed whenever they are. get_event shows one in full."
+        "With project, source, external_key, query or properties the range is optional. "
+        "Use get_event to see one event in full."
     )
     capability = "calendar.read"
     Input = ListEventsInput
 
     async def run(self, args: ListEventsInput, ctx: ToolContext) -> ToolResult:
-        filtered = bool(args.properties) or any(
+        filtered = bool(args.properties or (args.project or "").strip()) or any(
             v and v.strip() for v in (args.source, args.external_key, args.query)
         )
         if args.start is None and not filtered:
             return ToolResult(
-                content="Give a start day, or filter by source, external_key or query.",
+                content="Give a start day or filter by project, source, external_key or query.",
                 is_error=True,
             )
         async with get_sessionmaker()() as db:
             tz = await _user_tz(db)
+            try:
+                project_id = await _project_id(db, args.project, None)
+            except AppError as exc:
+                return ToolResult(content=exc.message, is_error=True)
             cut = False
             if args.start is None:
                 try:
                     events = await service.find_events(
                         db,
+                        project_id=project_id,
                         source=args.source,
                         external_key=args.external_key,
                         query=args.query,
@@ -138,6 +160,7 @@ class ListEvents(Tool):
                         db,
                         recurrence.local_midnight(args.start, tz),
                         recurrence.local_midnight(last + timedelta(days=1), tz),
+                        project_id=project_id,
                         source=args.source,
                         external_key=args.external_key,
                         query=args.query,
@@ -228,6 +251,11 @@ class GetEvent(Tool):
 
 
 class CreateEventInput(BaseModel):
+    project: str | None = Field(
+        None,
+        max_length=100,
+        description="Existing project name. Defaults to the chat project. Empty string for none.",
+    )
     title: str = Field(min_length=1, max_length=300)
     start: datetime = Field(
         description="e.g. 2026-10-05T14:00 (local time), or a date at 00:00 for all-day"
@@ -284,6 +312,8 @@ class CreateEvent(Tool):
         action = Action(
             capability=self.capability, summary=f"Add event: {args.title[:120]} ({when})"
         )
+        if args.project is not None:
+            action.summary += f" · project: {args.project or 'none'}"
         action = linking.with_links(action, args.links)
         return [linking.create_value_note(action, args.create_value)]
 
@@ -294,11 +324,11 @@ class CreateEvent(Tool):
         async with get_sessionmaker()() as db:
             tz = await _user_tz(db)
             try:
-                # Filed under the project of the chat this run belongs to.
+                project_id = await _project_id(db, args.project, ctx.project_id)
                 if hidden := await linking.hidden_document(db, ctx, args.links):
                     return ToolResult(content=hidden, is_error=True)
                 body = _event_in(args, tz).model_copy(
-                    update={"project_id": ctx.project_id, "properties": args.properties}
+                    update={"project_id": project_id, "properties": args.properties}
                 )
                 event = await service.create_event(
                     db,
@@ -331,6 +361,9 @@ class CreateEvent(Tool):
 
 
 class UpdateEventInput(BaseModel):
+    project: str | None = Field(
+        None, max_length=100, description="Existing project name, or empty string to unassign"
+    )
     id: str = Field(description="The event's id (from list_events)")
     title: str | None = Field(None, min_length=1, max_length=300)
     start: datetime | None = None
@@ -368,6 +401,8 @@ class UpdateEvent(Tool):
         action = Action(
             capability=self.capability, risk="moderate", summary="Change a calendar event"
         )
+        if args.project is not None:
+            action.summary += f" · project: {args.project or 'none'}"
         action = linking.with_links(action, args.links_add, args.links_remove)
         return [linking.create_value_note(action, args.create_value)]
 
@@ -418,7 +453,7 @@ async def change_event(
             update={
                 "color": event.color,
                 "task_id": event.task_id,
-                "project_id": event.project_id,
+                "project_id": await _project_id(db, args.project, event.project_id),
                 "properties": args.properties,
             }
         )
@@ -507,6 +542,9 @@ class DeleteEvent(Tool):
 
 
 class EventChangeInput(BaseModel):
+    project: str | None = Field(
+        None, max_length=100, description="Existing project name, or empty string to unassign"
+    )
     id: str = Field(description="The event's id (from list_events)")
     title: str | None = Field(None, min_length=1, max_length=300)
     start: datetime | None = Field(None, description="New start; the length stays if no end")
@@ -545,6 +583,8 @@ def _event_change(item: EventChangeInput) -> str:
     if item.trash:
         return "move to the trash"
     parts: list[str] = []
+    if item.project is not None:
+        parts.append(f"project → {batch.short(item.project, 40)}" if item.project else "no project")
     if item.title is not None:
         parts.append(f"title → “{batch.short(item.title)}”")
     if item.all_day is not None:
@@ -583,7 +623,7 @@ class UpdateEvents(Tool):
     name = "update_events"
     description = (
         f"Change many calendar events in one call (up to {batch.MAX_ITEMS}): time, title, "
-        "location, reminder, properties, or move them to the trash (or cancel single "
+        "location, project, reminder, properties, or move to trash (or cancel single "
         "occurrences). A repeating event changes as a whole series. The user approves the "
         "whole batch once; each event is reported on its own. Times without an offset are "
         "the user's local time."

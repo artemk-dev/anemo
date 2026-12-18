@@ -25,6 +25,8 @@ pytestmark = requires_db
 @pytest.fixture(autouse=True)
 def _clear_scripts():
     FakeAdapter.scripts.clear()
+    # Requests are capped at 20, so counts must start with an empty history.
+    FakeAdapter.requests.clear()
     yield
 
 

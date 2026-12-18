@@ -159,11 +159,14 @@ async def find_events(
     query: str | None = None,
     property_filter: dict[str, Any] | None = None,
     limit: int = 200,
+    project_id: uuid.UUID | None = None,
 ) -> list[CalendarEvent]:
     """Events matching the filters, whenever they are (a repeating one once, as its
     series), the latest first. `property_filter`: as in list_tasks (checked here)."""
     checked = await properties.check_filter(db, property_filter) if property_filter else None
     stmt = select(CalendarEvent).where(*_matching(source, external_key, query, checked))
+    if project_id is not None:
+        stmt = stmt.where(CalendarEvent.project_id == project_id)
     return list(await db.scalars(stmt.order_by(CalendarEvent.start_at.desc()).limit(limit)))
 
 
