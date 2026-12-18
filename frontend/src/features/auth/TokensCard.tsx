@@ -11,7 +11,7 @@ import { KeyAccess, McpAccess, type Permissions } from './McpAccess'
 import { useCreateToken, useRevokeToken, useTokens } from './api'
 
 /** The token just created: shown once, here, until the card is left. */
-function NewToken({ token, onDone }: { token: string; onDone: () => void }) {
+function NewToken({ token, clientId, onDone }: { token: string; clientId?: string; onDone: () => void }) {
   const [copied, setCopied] = useState(false)
   const copy = async () => {
     await navigator.clipboard.writeText(token)
@@ -19,7 +19,15 @@ function NewToken({ token, onDone }: { token: string; onDone: () => void }) {
   }
   return (
     <div className="flex flex-col gap-2 rounded-control border border-border bg-surface-2 p-3" role="status">
-      <div className="text-sm font-medium">{t('Copy the token now: it is shown only this once.')}</div>
+      {clientId && (
+        <div className="text-sm">
+          <strong>{t('OAuth client ID')}</strong>
+          <code className="mt-1 block break-all select-all rounded-md bg-surface p-2">{clientId}</code>
+        </div>
+      )}
+      <div className="text-sm font-medium">
+        {clientId ? t('OAuth client secret · Copy it now. It is shown only once.') : t('Copy the token now: it is shown only this once.')}
+      </div>
       <div className="flex items-center gap-2">
         <code className="min-w-0 flex-1 break-all rounded-md bg-surface px-2 py-1.5 font-mono text-xs" data-testid="new-token">
           {token}
@@ -31,7 +39,7 @@ function NewToken({ token, onDone }: { token: string; onDone: () => void }) {
       <p className="text-xs text-muted">
         {token.startsWith('mcp_') ? (
           <>
-            {t('Use this key as a Bearer token with Streamable HTTP.')}
+            {clientId ? t('Enter both values in the OAuth settings of your connected app.') : t('Use this key as a Bearer token with Streamable HTTP.')}
             <code className="mt-1 block break-all">{window.location.origin}/api/external/mcp</code>
           </>
         ) : t('Paste it into Anemo Companion (or the device it is for). Anyone with this token can use your workspace, except changes that need your password, until you revoke it here.')}
@@ -52,16 +60,20 @@ export function TokensCard() {
   const [name, setName] = useState('')
   const [mcp, setMcp] = useState(false)
   const [permissions, setPermissions] = useState(noAccess)
-  const disabled = !name.trim() || (mcp && Object.values(permissions).every((level) => level === 'off'))
+  const [oauth, setOauth] = useState(false)
+  const [redirect, setRedirect] = useState('')
+  const useOauth = mcp && oauth
+  const disabled = !name.trim() || (useOauth && !redirect.trim()) || (mcp && Object.values(permissions).every((level) => level === 'off'))
   const nameId = useId()
-  const [shown, setShown] = useState<string | null>(null)
+  const [shown, setShown] = useState<{ token: string; clientId?: string } | null>(null)
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
     if (disabled) return
-    create.mutate({ name: name.trim(), mcp_only: mcp, ...(mcp && { mcp_permissions: permissions }) }, {
+    create.mutate({ name: name.trim(), mcp_only: mcp, ...(mcp && { mcp_permissions: permissions }), ...(useOauth && { oauth_redirect_uri: redirect.trim() }) }, {
       onSuccess: (made) => {
-        setShown(made.token)
+        setShown({ token: made.token, clientId: made.oauth_redirect_uri ? made.id : undefined })
+        setRedirect('')
         setName('')
         setPermissions(noAccess)
       },
@@ -86,7 +98,7 @@ export function TokensCard() {
       />
       <CardBody className="flex flex-col gap-4">
         {shown ? (
-          <NewToken token={shown} onDone={() => setShown(null)} />
+          <NewToken {...shown} onDone={() => setShown(null)} />
         ) : (
           <form onSubmit={submit} className="flex flex-col">
             <label htmlFor={nameId} className="mb-1.5 block text-sm font-medium">
@@ -96,7 +108,7 @@ export function TokensCard() {
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <Input id={nameId} aria-describedby={`${nameId}-hint`} className="sm:max-w-md" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} placeholder={t('Chrome on my laptop')} />
               <Button type="submit" variant="primary" className="shrink-0" icon={<KeyRound className="h-3.5 w-3.5" />} disabled={disabled} loading={create.isPending}>
-                {t('Create token')}
+                {useOauth ? t('Create OAuth client') : t('Create token')}
               </Button>
             </div>
             <span id={`${nameId}-hint`} className="mt-1 block text-xs text-muted">
@@ -106,7 +118,24 @@ export function TokensCard() {
               <input type="checkbox" checked={mcp} onChange={(e) => setMcp(e.target.checked)} />
               {t('MCP only · Choose access for an external assistant')}
             </label>
-            {mcp && <McpAccess value={permissions} onChange={setPermissions} />}
+            {mcp && (
+              <>
+                <label className="mt-3 flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={oauth} onChange={(e) => setOauth(e.target.checked)} />
+                  {t('Use OAuth for Gemini or another connected app')}
+                </label>
+                {oauth && (
+                  <label className="mt-3 text-sm">
+                    {t('Redirect URI')}
+                    <Input type="url" required maxLength={2048} value={redirect} onChange={(e) => setRedirect(e.target.value)} />
+                    <span className="text-xs text-muted">
+                      {t('In Gemini, use Copy redirect URI and paste the exact HTTPS address here.')}
+                    </span>
+                  </label>
+                )}
+                <McpAccess value={permissions} onChange={setPermissions} />
+              </>
+            )}
           </form>
         )}
         {create.isError && <p className="text-sm text-error">{errorMessage(create.error)}</p>}
@@ -117,7 +146,7 @@ export function TokensCard() {
                 <Puzzle className="h-4 w-4 shrink-0 text-muted" />
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-medium">
-                    {tok.name} {tok.prefix.startsWith('mcp_') && '(MCP)'} <span className="font-mono text-xs text-subtle">{tok.prefix}…</span>
+                    {tok.name} {tok.oauth_redirect_uri ? '(MCP OAuth)' : tok.prefix.startsWith('mcp_') && '(MCP)'} <span className="font-mono text-xs text-subtle">{tok.prefix}…</span>
                   </div>
                   {tok.mcp_permissions && <KeyAccess id={tok.id} name={tok.name} value={tok.mcp_permissions} />}
                   <div className="text-xs text-muted">

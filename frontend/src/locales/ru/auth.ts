@@ -1,6 +1,13 @@
 import type { Messages } from '@/lib/i18n'
 
 const messages: Messages = {
+  "OAuth client ID": "ID клиента OAuth",
+  "OAuth client secret · Copy it now. It is shown only once.": "Секрет клиента OAuth · Скопируйте сейчас. Он показывается только один раз.",
+  "Enter both values in the OAuth settings of your connected app.": "Введите оба значения в настройках OAuth подключаемого приложения.",
+  "Create OAuth client": "Создать клиент OAuth",
+  "Use OAuth for Gemini or another connected app": "Использовать OAuth для Gemini или другого приложения",
+  "Redirect URI": "URI перенаправления",
+  "In Gemini, use Copy redirect URI and paste the exact HTTPS address here.": "В Gemini скопируйте URI перенаправления и вставьте точный адрес HTTPS сюда.",
   "Edit access": "Изменить доступ",
   "Use this key as a Bearer token with Streamable HTTP.": "Используйте этот ключ как токен Bearer со Streamable HTTP.",
   "MCP only · Choose access for an external assistant": "Только MCP · Настройте доступ для внешнего ассистента",

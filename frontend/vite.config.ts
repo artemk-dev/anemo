@@ -42,6 +42,7 @@ export default defineConfig({
     host: true,
     port: 5173,
     proxy: {
+      '/.well-known': { target: apiTarget, changeOrigin: false },
       '/api': { target: apiTarget, changeOrigin: false },
     },
   },

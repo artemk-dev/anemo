@@ -1,6 +1,7 @@
 import uuid
 from datetime import datetime
 from typing import Literal
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, Field, model_validator
@@ -156,12 +157,28 @@ class McpPermissions(BaseModel, extra="forbid"):
 
 
 class TokenIn(BaseModel, extra="forbid"):
+    oauth_redirect_uri: str | None = Field(None, max_length=2048)
     mcp_permissions: McpPermissions | None = None
     mcp_only: bool = False
     name: str = Field(min_length=1, max_length=100)
 
     @model_validator(mode="after")
     def validate_access(self) -> "TokenIn":
+        if self.oauth_redirect_uri is not None:
+            uri = self.oauth_redirect_uri
+            parsed = urlsplit(uri)
+            if (
+                not self.mcp_only
+                or not self.mcp_permissions
+                or parsed.scheme != "https"
+                or not parsed.hostname
+                or parsed.username is not None
+                or "#" in uri
+                or "\\" in uri
+                or not uri.isascii()
+                or any(ord(c) <= 32 or ord(c) == 127 for c in uri)
+            ):
+                raise ValueError("OAuth requires MCP permissions and an exact HTTPS redirect URI")
         if self.mcp_permissions is not None:
             if not self.mcp_only:
                 raise ValueError("Permissions require an MCP-only key")
@@ -172,6 +189,7 @@ class TokenIn(BaseModel, extra="forbid"):
 
 
 class TokenOut(BaseModel):
+    oauth_redirect_uri: str | None = None
     mcp_permissions: McpPermissions | None = None
     id: uuid.UUID
     name: str
@@ -206,6 +224,7 @@ async def create_token(body: TokenIn, request: Request, _: RecentAuth, db: Db) -
         body.name,
         mcp_permissions=body.mcp_permissions.model_dump() if body.mcp_permissions else None,
     )
+    token.oauth_redirect_uri = body.oauth_redirect_uri
     audit.record(
         db,
         "auth.token_created",
