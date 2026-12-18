@@ -3,7 +3,7 @@ from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import BrowserSession, CurrentSession, Db, RecentAuth, client_ip
@@ -12,6 +12,7 @@ from app.core.errors import NotFound, Unauthorized
 from app.features.audit import service as audit
 from app.features.auth import service as auth
 from app.features.auth import tokens
+from app.features.auth.models import ApiToken
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -138,11 +139,40 @@ async def revoke(session_id: uuid.UUID, session: BrowserSession, db: Db) -> None
 # -- API tokens (features/auth/tokens.py) ------------------------------------------------
 
 
-class TokenIn(BaseModel):
+Access = Literal["off", "read", "create", "edit"]
+
+
+class McpPermissions(BaseModel, extra="forbid"):
+    notes: Access = "off"
+    tasks: Access = "off"
+    memories: Access = "off"
+    calendar: Literal["off", "read", "create", "edit", "cancel"] = "off"
+
+    @model_validator(mode="after")
+    def nonempty(self) -> "McpPermissions":
+        if set(self.model_dump().values()) == {"off"}:
+            raise ValueError("Choose at least one permission or revoke the key")
+        return self
+
+
+class TokenIn(BaseModel, extra="forbid"):
+    mcp_permissions: McpPermissions | None = None
+    mcp_only: bool = False
     name: str = Field(min_length=1, max_length=100)
+
+    @model_validator(mode="after")
+    def validate_access(self) -> "TokenIn":
+        if self.mcp_permissions is not None:
+            if not self.mcp_only:
+                raise ValueError("Permissions require an MCP-only key")
+        elif self.mcp_only:
+            # Compatibility with clients predating granular permissions.
+            self.mcp_permissions = McpPermissions(notes="edit", tasks="edit")
+        return self
 
 
 class TokenOut(BaseModel):
+    mcp_permissions: McpPermissions | None = None
     id: uuid.UUID
     name: str
     prefix: str  # the first characters, to tell tokens apart
@@ -171,18 +201,44 @@ async def list_tokens(session: CurrentSession, db: Db) -> list[TokenOut]:
 async def create_token(body: TokenIn, request: Request, _: RecentAuth, db: Db) -> NewTokenOut:
     """A new token, for the browser extension or another device. Needs the password
     confirmed recently (a token is a login that lasts until it is revoked)."""
-    token, raw = await tokens.create(db, body.name)
+    token, raw = await tokens.create(
+        db,
+        body.name,
+        mcp_permissions=body.mcp_permissions.model_dump() if body.mcp_permissions else None,
+    )
     audit.record(
         db,
         "auth.token_created",
         ip=client_ip(request),
         target_type="api_token",
         target_id=token.id,
-        details={"name": token.name},
+        details={"name": token.name, "mcp_permissions": token.mcp_permissions},
     )
     await db.commit()
     await db.refresh(token)
     return NewTokenOut(**_token_out(token, None).model_dump(), token=raw)
+
+
+@router.put("/tokens/{token_id}/mcp-permissions", response_model=TokenOut)
+async def change_mcp_permissions(
+    token_id: uuid.UUID, body: McpPermissions, request: Request, _: RecentAuth, db: Db
+) -> TokenOut:
+    """Replace the access levels for an existing MCP key. Omitted categories are off."""
+    token = await db.get(ApiToken, token_id, with_for_update=True)
+    if token is None or not token.prefix.startswith(tokens.MCP_PREFIX):
+        raise NotFound("MCP key not found")
+    token.mcp_permissions = body.model_dump()
+    audit.record(
+        db,
+        "auth.mcp_permissions_changed",
+        ip=client_ip(request),
+        target_type="api_token",
+        target_id=token.id,
+        details={"name": token.name, "mcp_permissions": token.mcp_permissions},
+    )
+    result = _token_out(token, None)
+    await db.commit()
+    return result
 
 
 @router.delete("/tokens/current", status_code=204)

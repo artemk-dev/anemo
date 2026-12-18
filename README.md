@@ -107,6 +107,8 @@ person, run a second copy.
 - **Plugins**: widgets on Home and in the Island, panels and pages, agent tools,
   triggers and webhooks, and OAuth sign-in to other services. Nothing runs until you
   approve it, and the assistant can build one for you.
+- **[Connect external AI assistants](docs/external-mcp.md)** to notes, tasks, memories and
+  calendars. Choose what each client can read, create or change with a revocable MCP key.
 - **MCP servers**, **web search** through your own SearXNG, **a browser** agents use
   and you can take over, and **shell sandboxes** with no network by default.
 - **Browser extension** and **on your phone and tablet** as an installable app with push:

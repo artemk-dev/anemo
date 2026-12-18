@@ -7,6 +7,7 @@ import { confirmDialog } from '@/components/ui/dialogs'
 import { Input } from '@/components/ui/Input'
 import { formatWhen } from '@/lib/format'
 import { t } from '@/lib/i18n'
+import { KeyAccess, McpAccess, type Permissions } from './McpAccess'
 import { useCreateToken, useRevokeToken, useTokens } from './api'
 
 /** The token just created: shown once, here, until the card is left. */
@@ -28,7 +29,12 @@ function NewToken({ token, onDone }: { token: string; onDone: () => void }) {
         </Button>
       </div>
       <p className="text-xs text-muted">
-        {t('Paste it into Anemo Companion (or the device it is for). Anyone with this token can use your workspace, except changes that need your password, until you revoke it here.')}
+        {token.startsWith('mcp_') ? (
+          <>
+            {t('Use this key as a Bearer token with Streamable HTTP.')}
+            <code className="mt-1 block break-all">{window.location.origin}/api/external/mcp</code>
+          </>
+        ) : t('Paste it into Anemo Companion (or the device it is for). Anyone with this token can use your workspace, except changes that need your password, until you revoke it here.')}
       </p>
       <div>
         <Button size="sm" variant="ghost" onClick={onDone}>{t('Done')}</Button>
@@ -37,21 +43,27 @@ function NewToken({ token, onDone }: { token: string; onDone: () => void }) {
   )
 }
 
+const noAccess: Permissions = { notes: 'off', tasks: 'off', memories: 'off', calendar: 'off' }
+
 export function TokensCard() {
   const tokens = useTokens()
   const create = useCreateToken()
   const revoke = useRevokeToken()
   const [name, setName] = useState('')
+  const [mcp, setMcp] = useState(false)
+  const [permissions, setPermissions] = useState(noAccess)
+  const disabled = !name.trim() || (mcp && Object.values(permissions).every((level) => level === 'off'))
   const nameId = useId()
   const [shown, setShown] = useState<string | null>(null)
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!name.trim()) return
-    create.mutate(name.trim(), {
+    if (disabled) return
+    create.mutate({ name: name.trim(), mcp_only: mcp, ...(mcp && { mcp_permissions: permissions }) }, {
       onSuccess: (made) => {
         setShown(made.token)
         setName('')
+        setPermissions(noAccess)
       },
     })
   }
@@ -83,13 +95,18 @@ export function TokensCard() {
             {/* The button sits on the input's row (the hint goes under both), so they line up. */}
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <Input id={nameId} aria-describedby={`${nameId}-hint`} className="sm:max-w-md" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} placeholder={t('Chrome on my laptop')} />
-              <Button type="submit" variant="primary" className="shrink-0" icon={<KeyRound className="h-3.5 w-3.5" />} disabled={!name.trim()} loading={create.isPending}>
+              <Button type="submit" variant="primary" className="shrink-0" icon={<KeyRound className="h-3.5 w-3.5" />} disabled={disabled} loading={create.isPending}>
                 {t('Create token')}
               </Button>
             </div>
             <span id={`${nameId}-hint`} className="mt-1 block text-xs text-muted">
               {t('Where it will be used, e.g. “Chrome on my laptop”.')}
             </span>
+            <label className="mt-3 flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={mcp} onChange={(e) => setMcp(e.target.checked)} />
+              {t('MCP only · Choose access for an external assistant')}
+            </label>
+            {mcp && <McpAccess value={permissions} onChange={setPermissions} />}
           </form>
         )}
         {create.isError && <p className="text-sm text-error">{errorMessage(create.error)}</p>}
@@ -100,8 +117,9 @@ export function TokensCard() {
                 <Puzzle className="h-4 w-4 shrink-0 text-muted" />
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-medium">
-                    {tok.name} <span className="font-mono text-xs text-subtle">{tok.prefix}…</span>
+                    {tok.name} {tok.prefix.startsWith('mcp_') && '(MCP)'} <span className="font-mono text-xs text-subtle">{tok.prefix}…</span>
                   </div>
+                  {tok.mcp_permissions && <KeyAccess id={tok.id} name={tok.name} value={tok.mcp_permissions} />}
                   <div className="text-xs text-muted">
                     {t('created {when}', { when: formatWhen(tok.created_at) })} ·{' '}
                     {tok.last_used_at

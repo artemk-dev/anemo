@@ -20,6 +20,7 @@ from app.features.auth.models import ApiToken, AuthSession
 from app.features.auth.service import hash_token
 
 PREFIX = "anemo_"
+MCP_PREFIX = "mcp_"  # Part of the hashed secret, so its scope cannot be switched.
 DISPLAY_CHARS = 10  # "anemo_" plus the first 4 random characters
 TOUCH_INTERVAL = timedelta(minutes=5)
 
@@ -34,11 +35,18 @@ def parse_bearer(header: str | None) -> str | None:
     return value.strip() or None
 
 
-async def create(db: AsyncSession, name: str) -> tuple[ApiToken, str]:
+async def create(
+    db: AsyncSession, name: str, *, mcp_permissions: dict[str, str] | None = None
+) -> tuple[ApiToken, str]:
     """A new token; returns the row and the token itself (only ever returned here).
     Doesn't commit: the caller records the audit entry in the same transaction."""
-    raw = PREFIX + secrets.token_urlsafe(32)
-    token = ApiToken(name=name.strip(), token_hash=hash_token(raw), prefix=raw[:DISPLAY_CHARS])
+    raw = (MCP_PREFIX if mcp_permissions is not None else PREFIX) + secrets.token_urlsafe(32)
+    token = ApiToken(
+        mcp_permissions=mcp_permissions,
+        name=name.strip(),
+        token_hash=hash_token(raw),
+        prefix=raw[:DISPLAY_CHARS],
+    )
     db.add(token)
     await db.flush()
     return token, raw
@@ -61,12 +69,17 @@ async def find(db: AsyncSession, raw: str) -> ApiToken | None:
     return await db.scalar(select(ApiToken).where(ApiToken.token_hash == hash_token(raw)))
 
 
-async def principal(db: AsyncSession, raw: str, *, ip: str | None) -> AuthSession:
+async def principal(
+    db: AsyncSession, raw: str, *, ip: str | None, mcp_only: bool = False
+) -> AuthSession:
     """The stand-in session for a request made with this token. Raises Unauthorized
     (code `invalid_token`) for an unknown or revoked token."""
+    if raw.startswith(MCP_PREFIX) != mcp_only:
+        raise Unauthorized("Wrong token scope", code="invalid_token")
     token = await find(db, raw)
     if token is None:
         raise Unauthorized("This token is not valid (revoked or mistyped)", code="invalid_token")
+    permissions = token.mcp_permissions
     now = datetime.now(UTC)
     # Read before a commit expires the row.
     token_id, name, created_at = token.id, token.name, token.created_at
@@ -85,5 +98,6 @@ async def principal(db: AsyncSession, raw: str, *, ip: str | None) -> AuthSessio
         user_agent=f"API token: {name}"[:300],
         ip=ip,
     )
+    session.mcp_permissions = permissions
     session.token_id = token_id
     return session

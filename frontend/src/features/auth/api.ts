@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { setOfflineCopy } from '@/lib/offlineCopy'
-import { api, ApiError, unwrap } from '@/api/client'
+import { api, ApiError, type Schemas, unwrap } from '@/api/client'
 import { withReauth } from './reauthStore'
 
 export const meKey = ['auth', 'me'] as const
@@ -79,7 +79,7 @@ export function useTokens() {
 export function useCreateToken() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (name: string) => withReauth(async () => unwrap(await api.POST('/api/auth/tokens', { body: { name } }))),
+    mutationFn: (body: Schemas['TokenIn']) => withReauth(async () => unwrap(await api.POST('/api/auth/tokens', { body }))),
     onSuccess: () => qc.invalidateQueries({ queryKey: tokensKey }),
   })
 }
@@ -89,6 +89,17 @@ export function useRevokeToken() {
   return useMutation({
     mutationFn: async (id: string) =>
       unwrap(await api.DELETE('/api/auth/tokens/{token_id}', { params: { path: { token_id: id } } })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: tokensKey }),
+  })
+}
+
+export function useChangeMcpAccess() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: Schemas['McpPermissions'] }) =>
+      withReauth(async () => unwrap(await api.PUT('/api/auth/tokens/{token_id}/mcp-permissions', {
+        params: { path: { token_id: id } }, body,
+      }))),
     onSuccess: () => qc.invalidateQueries({ queryKey: tokensKey }),
   })
 }
