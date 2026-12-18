@@ -168,6 +168,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/tokens/{token_id}/mcp-permissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change Mcp Permissions
+         * @description Replace the access levels for an existing MCP key. Omitted categories are off.
+         */
+        put: operations["change_mcp_permissions_api_auth_tokens__token_id__mcp_permissions_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/tokens/current": {
         parameters: {
             query?: never;
@@ -10679,6 +10699,33 @@ export interface components {
             /** Ids */
             ids?: string[] | null;
         };
+        /** McpPermissions */
+        McpPermissions: {
+            /**
+             * Notes
+             * @default off
+             * @enum {string}
+             */
+            notes: "off" | "read" | "create" | "edit";
+            /**
+             * Tasks
+             * @default off
+             * @enum {string}
+             */
+            tasks: "off" | "read" | "create" | "edit";
+            /**
+             * Memories
+             * @default off
+             * @enum {string}
+             */
+            memories: "off" | "read" | "create" | "edit";
+            /**
+             * Calendar
+             * @default off
+             * @enum {string}
+             */
+            calendar: "off" | "read" | "create" | "edit" | "cancel";
+        };
         /** McpServerIn */
         McpServerIn: {
             /** Name */
@@ -11403,6 +11450,7 @@ export interface components {
         };
         /** NewTokenOut */
         NewTokenOut: {
+            mcp_permissions?: components["schemas"]["McpPermissions"] | null;
             /**
              * Id
              * Format: uuid
@@ -15191,11 +15239,18 @@ export interface components {
         };
         /** TokenIn */
         TokenIn: {
+            mcp_permissions?: components["schemas"]["McpPermissions"] | null;
+            /**
+             * Mcp Only
+             * @default false
+             */
+            mcp_only: boolean;
             /** Name */
             name: string;
         };
         /** TokenOut */
         TokenOut: {
+            mcp_permissions?: components["schemas"]["McpPermissions"] | null;
             /**
              * Id
              * Format: uuid
@@ -16536,6 +16591,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NewTokenOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_mcp_permissions_api_auth_tokens__token_id__mcp_permissions_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token_id: string;
+            };
+            cookie?: {
+                aiw_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpPermissions"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenOut"];
                 };
             };
             /** @description Validation Error */

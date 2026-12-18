@@ -3,6 +3,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from sqlalchemy import DateTime, String, func
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, IdMixin
@@ -29,6 +30,7 @@ class AuthSession(Base, IdMixin):
     # password entry, so tokens can't make security-sensitive changes.
     if TYPE_CHECKING:
         token_id: uuid.UUID | None
+        mcp_permissions: dict[str, str] | None
     token_id = None
 
 
@@ -40,6 +42,7 @@ class ApiToken(Base, IdMixin):
 
     __tablename__ = "api_tokens"
 
+    mcp_permissions: Mapped[dict[str, str] | None] = mapped_column(JSONB(none_as_null=True))
     name: Mapped[str] = mapped_column(String(100))
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     # The first characters of the token, so a list can tell tokens apart.

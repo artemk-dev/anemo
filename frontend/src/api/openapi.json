@@ -458,6 +458,76 @@
         }
       }
     },
+    "/api/auth/tokens/{token_id}/mcp-permissions": {
+      "put": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Change Mcp Permissions",
+        "description": "Replace the access levels for an existing MCP key. Omitted categories are off.",
+        "operationId": "change_mcp_permissions_api_auth_tokens__token_id__mcp_permissions_put",
+        "parameters": [
+          {
+            "name": "token_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Token Id"
+            }
+          },
+          {
+            "name": "aiw_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Aiw Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpPermissions"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/tokens/current": {
       "delete": {
         "tags": [
@@ -37368,6 +37438,58 @@
         "title": "MarkReadIn",
         "description": "Mark these as read; with no ids, everything."
       },
+      "McpPermissions": {
+        "properties": {
+          "notes": {
+            "type": "string",
+            "enum": [
+              "off",
+              "read",
+              "create",
+              "edit"
+            ],
+            "title": "Notes",
+            "default": "off"
+          },
+          "tasks": {
+            "type": "string",
+            "enum": [
+              "off",
+              "read",
+              "create",
+              "edit"
+            ],
+            "title": "Tasks",
+            "default": "off"
+          },
+          "memories": {
+            "type": "string",
+            "enum": [
+              "off",
+              "read",
+              "create",
+              "edit"
+            ],
+            "title": "Memories",
+            "default": "off"
+          },
+          "calendar": {
+            "type": "string",
+            "enum": [
+              "off",
+              "read",
+              "create",
+              "edit",
+              "cancel"
+            ],
+            "title": "Calendar",
+            "default": "off"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "McpPermissions"
+      },
       "McpServerIn": {
         "properties": {
           "name": {
@@ -39412,6 +39534,16 @@
       },
       "NewTokenOut": {
         "properties": {
+          "mcp_permissions": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/McpPermissions"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -49539,6 +49671,21 @@
       },
       "TokenIn": {
         "properties": {
+          "mcp_permissions": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/McpPermissions"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mcp_only": {
+            "type": "boolean",
+            "title": "Mcp Only",
+            "default": false
+          },
           "name": {
             "type": "string",
             "maxLength": 100,
@@ -49546,6 +49693,7 @@
             "title": "Name"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "name"
@@ -49554,6 +49702,16 @@
       },
       "TokenOut": {
         "properties": {
+          "mcp_permissions": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/McpPermissions"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "type": "string",
             "format": "uuid",

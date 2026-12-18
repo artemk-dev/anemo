@@ -25,17 +25,20 @@ from app.core.errors import install_error_handlers
 from app.core.logging import configure_logging
 from app.core.redis import close_redis
 from app.features.auth.service import warn_if_plaintext_password
+from app.features.mcp.external import mount_external_mcp
 from app.features.triggers import files_hook
 from app.features.triggers import listener as trigger_listener
 from app.workspace import scratch
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     warn_if_plaintext_password()
     files_hook.install(asyncio.get_running_loop())  # file.created events
     scratch.ensure()  # the agents' throwaway folder (workspace/scratch.py)
-    yield
+    transport = app.state.external_mcp
+    async with transport.router.lifespan_context(transport):
+        yield
     await dispose_engine()
     await close_redis()
 
@@ -59,6 +62,7 @@ def create_app() -> FastAPI:
     app.add_middleware(GZipMiddleware, minimum_size=1024)
     app.add_middleware(ServerTimeMiddleware)  # X-Server-Time on every API response
     app.include_router(api_router)
+    mount_external_mcp(app)
     _mount_spa(app, Path(settings.static_dir))
     return app
 

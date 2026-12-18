@@ -1,6 +1,14 @@
 import type { Messages } from '@/lib/i18n'
 
 const messages: Messages = {
+  "Edit access": "Изменить доступ",
+  "Use this key as a Bearer token with Streamable HTTP.": "Используйте этот ключ как токен Bearer со Streamable HTTP.",
+  "MCP only · Choose access for an external assistant": "Только MCP · Настройте доступ для внешнего ассистента",
+  "Markdown notes": "Заметки Markdown",
+  "Read and create": "Чтение и создание",
+  "Read, create and edit": "Чтение, создание и изменение",
+  "Read, create, edit and cancel": "Чтение, создание, изменение и отмена",
+  "Access applies to all items in each category. Choose at least one.": "Доступ ко всем элементам выбранных категорий. Выберите хотя бы одну.",
   "Sign in to continue": "Войдите, чтобы продолжить",
   "Username": "Имя пользователя",
   "Password": "Пароль",
