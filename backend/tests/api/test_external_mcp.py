@@ -54,11 +54,14 @@ async def test_workspace_roundtrip(authed):
             "search_notes",
             "append_note",
             "move_note",
+            "set_note_tags",
             "workspace_context",
+            "list_projects",
             "read_note",
             "create_note",
             "update_note",
             "list_tasks",
+            "list_task_tags",
             "create_task",
             "update_task",
         }
@@ -133,6 +136,7 @@ async def test_limited_key(authed):
         assert {t.name for t in (await client.list_tools()).tools} == {
             "search_memories",
             "workspace_context",
+            "list_projects",
             "list_events",
             "check_availability",
             "create_event",
@@ -141,7 +145,9 @@ async def test_limited_key(authed):
             "create_memory",
             "read_note",
             "list_tasks",
+            "list_task_tags",
             "reschedule_event",
+            "categorize_event",
             "cancel_event",
         ):
             result = await client.call_tool(tool, {})
@@ -216,4 +222,102 @@ async def test_permission_changes_take_effect_on_next_request(authed):
             "read_note",
             "search_notes",
             "workspace_context",
+            "list_projects",
         }
+
+
+async def test_project_filing(authed):
+    async def project(name):
+        response = await authed.post(
+            "/api/projects", json={"name": name, "instructions": "Internal text"}
+        )
+        assert response.status_code == 201
+        return response.json()["id"]
+
+    atlas = await project("Atlas")
+    other = await project("Other")
+    async with connection(
+        authed, tasks="edit", notes="edit", calendar="edit", memories="read"
+    ) as client:
+
+        async def call(tool, **kwargs):
+            result = await client.call_tool(tool, kwargs)
+            assert not result.is_error, result.content
+            return result.structured_content
+
+        directory = await call("list_projects")
+        assert atlas in str(directory) and "Atlas" in str(directory)
+        assert "Internal text" not in str(directory)
+        task = await call("create_task", title="Plan", project_id=atlas, tags=["#Launch", "launch"])
+        assert task["project_id"] == atlas and task["tags"] == ["launch"]
+        assert "launch" in str(await call("list_task_tags"))
+        sub = await call("create_task", title="Sub", parent_id=task["id"])
+        assert sub["project_id"] == atlas
+        assert task["id"] in str(await call("list_tasks", project_id=atlas, tag="launch"))
+        moved = await call("update_task", task_id=task["id"], project_id=other)
+        assert moved["tags"] == ["launch"] and moved["project_id"] == other
+        assert [row["id"] for row in (await call("list_tasks", project_id=atlas))["result"]] == [
+            sub["id"]
+        ]
+        cleared = await call("update_task", task_id=task["id"], clear_project=True, tags=[])
+        assert cleared["project_id"] is None and cleared["tags"] == []
+        note = await call(
+            "create_note",
+            title="Launch",
+            content="Milestones",
+            folder="Plans",
+            project_id=atlas,
+            tags=["launch"],
+        )
+        assert note["path"].startswith("documents/atlas/Plans/") and note["project_id"] == atlas
+        assert note["id"] in str(await call("search_notes", query="Milestones", project_id=atlas))
+        assert note["id"] not in str(await call("list_notes", project_id=other))
+        tagged = await call(
+            "set_note_tags", note_id=note["id"], base_hash=note["hash"], tags=["draft"]
+        )
+        assert tagged["tags"] == ["draft"]
+        assert (await call("move_note", note_id=note["id"], project_id=other))[
+            "project_id"
+        ] == other
+        start, end = "2031-03-01T11:00:00Z", "2031-03-01T12:00:00Z"
+        event = await call(
+            "create_event",
+            title="Review",
+            project_id=atlas,
+            start_at=start,
+            end_at=end,
+            tags=["launch"],
+        )
+        assert event["project_id"] == atlas and event["tags"] == ["launch"]
+        assert event["id"] in str(await call("list_events", start=start, end=end, project_id=atlas))
+        changed = await call(
+            "categorize_event", event_id=event["id"], project_id=other, tags=["draft"]
+        )
+        assert changed["project_id"] == other and changed["tags"] == ["draft"]
+        assert event["id"] not in str(
+            await call("list_events", start=start, end=end, project_id=atlas)
+        )
+        context = await call("workspace_context", project_id=atlas)
+        assert (
+            "memories" not in context
+            and context["notes"] == []
+            and context["tasks"][0]["id"] == sub["id"]
+        )
+        assert (
+            await client.call_tool(
+                "create_note",
+                {"title": "Outside", "content": "x", "folder": "../other", "project_id": atlas},
+            )
+        ).is_error
+        assert (
+            await client.call_tool("create_task", {"title": "Unknown", "project_id": event["id"]})
+        ).is_error
+
+
+async def test_memories_alone_do_not_grant_project_directory(authed):
+    async with connection(authed, memories="read") as client:
+        assert {t.name for t in (await client.list_tools()).tools} == {
+            "search_memories",
+            "workspace_context",
+        }
+        assert (await client.call_tool("list_projects", {})).is_error

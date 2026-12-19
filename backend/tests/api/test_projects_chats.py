@@ -277,6 +277,7 @@ async def test_tasks_and_events_made_by_an_agent_are_filed_under_the_chats_proje
             call("create_task", title="Pack boxes"),
             call("create_task", title="Tell the bank", project="Other"),
             call("create_event", title="Moving day", start="2031-05-01T09:00"),
+            call("create_event", title="Meeting", start="2031-05-01T11:00", project="Other"),
             Done("tool_use"),
         ],
         [TextDelta("Planned."), Done("end")],
@@ -286,7 +287,21 @@ async def test_tasks_and_events_made_by_an_agent_are_filed_under_the_chats_proje
     assert tasks == {"Pack boxes": p["id"], "Tell the bank": other["id"]}
     span = "start=2031-05-01T00:00:00Z&end=2031-05-02T00:00:00Z"
     events = (await authed.get(f"/api/calendar/events?{span}")).json()
-    assert [(e["title"], e["project_id"]) for e in events] == [("Moving day", p["id"])]
+    assert [(e["title"], e["project_id"]) for e in events] == [
+        ("Moving day", p["id"]),
+        ("Meeting", other["id"]),
+    ]
+    script(
+        "refile",
+        [call("list_events", project="Other"), Done("tool_use")],
+        [call("update_event", id=events[1]["id"], project="Move"), Done("tool_use")],
+        [TextDelta("Filed."), Done("end")],
+    )
+    await agent_turn(authed, await new_chat(authed), "refile")
+    listed = tool_results_sent_to_model()[-2]
+    assert "Meeting" in listed and "Moving day" not in listed
+    moved = (await authed.get(f"/api/calendar/events/{events[1]['id']}")).json()
+    assert moved["project_id"] == p["id"]
 
 
 async def test_agents_find_a_renamed_project_by_its_folder_instead_of_making_a_second(authed):

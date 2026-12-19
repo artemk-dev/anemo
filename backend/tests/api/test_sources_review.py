@@ -17,7 +17,7 @@ from app.features.tasks import service as tasks
 from app.features.tasks.models import Task
 from app.features.trash.models import ExternalKeyTombstone
 from app.providers.base import Done
-from app.tools.builtin import events as event_tools
+from app.tools.builtin import events_read as event_tools
 from tests.api.test_agent import (
     agent_turn,
     call,

@@ -14,14 +14,14 @@ TOOLS = {
     "notes": (
         ("list_notes", "read_note", "search_notes"),
         ("create_note",),
-        ("update_note", "append_note", "move_note"),
+        ("update_note", "append_note", "move_note", "set_note_tags"),
     ),
-    "tasks": (("list_tasks",), ("create_task",), ("update_task",)),
+    "tasks": (("list_tasks", "list_task_tags"), ("create_task",), ("update_task",)),
     "memories": (("search_memories",), ("create_memory",), ("update_memory",)),
     "calendar": (
         ("list_events", "check_availability"),
         ("create_event",),
-        ("reschedule_event",),
+        ("reschedule_event", "categorize_event"),
         ("cancel_event",),
     ),
 }
@@ -35,6 +35,8 @@ def grants(permissions: dict[str, str]) -> frozenset[str]:
         if level in LEVELS:
             for group in groups[: LEVELS.index(level) + 1]:
                 names.update(group)
+    if names.intersection({"list_tasks", "list_notes", "list_events"}):
+        names.add("list_projects")
     if names:
         names.add("workspace_context")
     return frozenset(names)
