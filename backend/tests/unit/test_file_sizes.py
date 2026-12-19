@@ -21,7 +21,6 @@ ALLOWED: dict[str, int] = {
     "providers/adapters/claude_code.py": 737,
     "tools/builtin/plugins.py": 691,
     "features/documents/service.py": 654,
-    "tools/builtin/events.py": 658,
     "tools/builtin/triggers.py": 619,
     "features/devices/relay.py": 618,
 }
