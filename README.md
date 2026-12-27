@@ -12,8 +12,8 @@
 
 <p align="center">
   <a href="https://hub.docker.com/r/essntl/anemo"><img alt="Docker Hub" src="https://img.shields.io/docker/pulls/essntl/anemo?logo=docker&label=Docker%20Hub"></a>
-  <a href="LICENSE"><img alt="License: GPL-2.0" src="https://img.shields.io/github/license/essntl/anemo"></a>
-  <a href="https://github.com/essntl/anemo/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/essntl/anemo"></a>
+  <a href="LICENSE"><img alt="License: GPL-2.0" src="https://img.shields.io/github/license/artemk-dev/anemo"></a>
+  <a href="https://github.com/artemk-dev/anemo/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/artemk-dev/anemo"></a>
 </p>
 
 - **Chat and agents** on the models you choose: an API key, a local model, or your
@@ -126,7 +126,7 @@ about 2 GB of free memory.
 **From source**
 
 ```bash
-git clone https://github.com/essntl/anemo.git && cd anemo
+git clone https://github.com/artemk-dev/anemo.git && cd anemo
 cp .env.example .env
 # edit .env: APP_SECRET_KEY, POSTGRES_PASSWORD, ADMIN_PASSWORD(_HASH), WORKSPACE_PATH
 docker compose up -d
@@ -156,7 +156,7 @@ Use the terminal rather than the ZimaOS app import, which rewrites the file:
 **The apps for your devices**
 
 Download Anemo Desktop (Windows `.exe`, macOS `.zip`) and Anemo Voice (Android `.apk`)
-from [Releases](https://github.com/essntl/anemo/releases), or build them from
+from [Releases](https://github.com/artemk-dev/anemo/releases), or build them from
 [`desktop/`](desktop/README.md) and [`android/`](android/README.md). Add each device in
 **Settings → Devices** and paste its token into the app:
 [step by step](docs/deployment.md#anemo-desktop-and-anemo-voice).
@@ -179,15 +179,15 @@ Then: [HTTPS behind Nginx Proxy Manager](docs/deployment.md#behind-nginx-proxy-m
 
 ## Star history
 
-<a href="https://star-history.com/#essntl/anemo&Date">
+<a href="https://star-history.com/#artemk-dev/anemo&Date">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=essntl/anemo&type=Date&theme=dark">
-    <img alt="Star history chart" src="https://api.star-history.com/svg?repos=essntl/anemo&type=Date">
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=artemk-dev/anemo&type=Date&theme=dark">
+    <img alt="Star history chart" src="https://api.star-history.com/svg?repos=artemk-dev/anemo&type=Date">
   </picture>
 </a>
 
 ## Author
 
-Made by **essntl**.
+Made by **artemk-dev**.
 
 Licensed under the [GNU GPL v2](LICENSE).
