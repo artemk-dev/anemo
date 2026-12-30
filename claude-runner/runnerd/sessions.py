@@ -552,3 +552,43 @@ def render_gone(results: list[dict[str, Any]]) -> str:
         "[The tool calls above were completed by the system after an interruption. "
         "Their results:]\n\n" + "\n\n".join(parts)
     )
+
+
+async def list_models() -> list[dict[str, str]]:
+    """The models Claude Code offers this login, as full ids.
+
+    Claude Code names them in its answer to the handshake every process starts with, so
+    this sends no model request and uses none of the subscription's limits. It lists
+    aliases ("opus"); only the model each one stands for now is passed on, because an
+    alias can move to another model in the middle of a conversation.
+    """
+    kwargs = launch.options_kwargs(
+        model=None, effort=None, system_file=None, persist=False,
+        resume=None, fork=False, resume_at=None, drops_turn=None,
+    )
+    client = ClaudeSDKClient(ClaudeAgentOptions(
+        **kwargs,
+        env=dict(launch.CHILD_ENV),
+        stderr=lambda line: log.debug("cli: %s", line[:500]),
+    ))
+    try:
+        await client.connect()
+        info = await client.get_server_info() or {}
+    except Exception as exc:
+        raise start_error(str(exc)) from exc
+    finally:
+        with contextlib.suppress(Exception):
+            await client.disconnect()
+    return parse_models(info.get("models"))
+
+
+def parse_models(items: Any) -> list[dict[str, str]]:
+    keys: list[str] = []
+    for item in items if isinstance(items, list) else []:
+        key = item.get("resolvedModel") if isinstance(item, dict) else None
+        if not isinstance(key, str):
+            continue
+        key = key.removesuffix("[1m]")  # a context-size variant of the same model
+        if key.startswith("claude-") and key not in keys:
+            keys.append(key)
+    return [{"model_key": key} for key in keys]

@@ -26,7 +26,7 @@ as before.
    command above. The prebuilt image runs as user id 1000; if your `PUID` is
    different, build it yourself so the worker can read the runner's token. It is
    published by `.github/workflows/images.yml`; each runner image is also
-   tagged with the Claude Code version it contains (`claude-code-2.1.321`).
+   tagged with the Claude Code version it contains (`claude-code-2.1.358`).
 
    To have it start with everything else, add `claude` to `COMPOSE_PROFILES` in
    `.env` (for example `COMPOSE_PROFILES=browser,claude`).
@@ -43,8 +43,8 @@ as before.
 3. In **Settings → Providers & Models**, add a provider of type **Claude
    subscription (Claude Code)**. There is no key or address to enter. The provider
    card shows whether the runner is running and signed in, and the command to fix
-   it when it is not. Use **Add models** to pick models (Opus 5.5, Sonnet 5.5, Haiku
-   5.5, Fable 5.2), and choose one as a default under *Default models*.
+   it when it is not. Use **Add models** to pick models (the list comes from Claude
+   Code itself), and choose one as a default under *Default models*.
 
 4. Optional: check prompt caching against your subscription. It runs a short agent
    conversation (8 turns, each reading a small file) and prints, for every model
@@ -175,7 +175,12 @@ Things that start a new prefix (and so one full cache write):
 
 ## Versions
 
-Pinned in `claude-runner/requirements.txt`: `claude-agent-sdk` 0.2.180, which bundles
-Claude Code 2.1.321 (checked when the image is built). To upgrade, change the pins,
+Pinned in `claude-runner/requirements.txt`: `claude-agent-sdk` 0.2.205, which bundles
+Claude Code 2.1.358 (checked when the image is built). To upgrade, change the pins,
 rebuild (`docker compose --profile claude build claude-runner`) and run the tests in
 `claude-runner/tests`; expect one cache write per conversation afterwards.
+
+**Add models** lists what the pinned Claude Code version offers your subscription, checked
+once an hour. A newly released model usually needs a newer Claude Code, so it appears once
+the image is updated; until then you can add its id by hand. Models you added before stay
+as they are: a conversation never moves to a newer model by itself.

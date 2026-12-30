@@ -222,6 +222,64 @@ async def test_the_runner_status_is_announced_only_when_it_changes(monkeypatch):
     assert len(sent) == 3
 
 
+async def test_subscription_models_come_from_claude_code(authed, monkeypatch):
+    """A model Claude Code starts to offer can be added without a change to Anemo."""
+    import httpx
+
+    from app import claude_runner_client as runner
+    from app.core.redis import get_redis
+
+    await get_redis().delete(runner.STATUS_KEY, runner.MODELS_KEY)
+    offered = ["claude-opus-7", "claude-sonnet-6-1"]
+    logged_in = True
+    asked: list[str] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.path)
+        if request.url.path == "/health":
+            return httpx.Response(200, json={"logged_in": logged_in, "auth_method": "claude.ai"})
+        assert request.headers["authorization"] == "Bearer t"
+        if not offered:
+            return httpx.Response(404)  # a runner image from before /models
+        return httpx.Response(200, json={"models": [{"model_key": k} for k in offered]})
+
+    monkeypatch.setattr(
+        runner, "override", lambda: ("http://runner", "t", httpx.MockTransport(answer))
+    )
+    pid = (
+        await authed.post("/api/providers", json={"name": "Claude", "type": "claude_code"})
+    ).json()["id"]
+
+    async def listed() -> dict[str, str]:
+        found = (await authed.get(f"/api/providers/{pid}/discover")).json()
+        return {m["model_key"]: m["display_name"] for m in found}
+
+    assert "claude-opus-5-6" in await listed()  # nothing seen yet: the built-in list
+
+    logged_in = False
+    await runner.publish_status()
+    assert asked == ["/health"]  # not signed in: no list to ask for
+
+    logged_in = True
+    await runner.publish_status()
+    assert await listed() == {
+        "claude-opus-7": "Claude Opus 7 (subscription)",
+        "claude-sonnet-6-1": "Claude Sonnet 6.1 (subscription)",
+    }
+    r = await authed.post(
+        f"/api/providers/{pid}/models/import", json={"model_keys": ["claude-opus-7"]}
+    )
+    assert r.status_code in (200, 201), r.text
+
+    offered.clear()
+    await runner.publish_status()  # an answer without models keeps the last list
+    assert "claude-opus-7" in await listed()
+
+    monkeypatch.setattr(runner, "available", lambda: False)
+    await runner.publish_status()
+    assert "claude-opus-5-6" in await listed()
+
+
 async def test_model_context_window_compaction_and_compact_tools_crud(authed):
     pid = (await _create_fake(authed))["id"]
     r = await authed.post(

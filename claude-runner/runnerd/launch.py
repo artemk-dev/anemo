@@ -156,7 +156,7 @@ def system_prompt_file(text: str, digest: str) -> Path:
 
 def options_kwargs(
     *,
-    model: str,
+    model: str | None,
     effort: str | None,
     system_file: Path | None,
     persist: bool,
@@ -182,6 +182,7 @@ def options_kwargs(
         "cli_path": CLI_PATH,
         "cwd": CWD,
         # A full model id, pinned for the session (aliases are resolved by the caller).
+        # None only to ask which models there are (sessions.list_models).
         "model": model,
         # --tools "": no built-in tool at all (no Bash, Read, Edit, Write, WebFetch,
         # WebSearch, Task, TodoWrite, ToolSearch, ...).
