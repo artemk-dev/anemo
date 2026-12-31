@@ -46,10 +46,10 @@ async def setup(client, **levels) -> str:
     assert r.status_code == 201, r.text
     pid = r.json()["id"]
     found = (await client.get(f"/api/providers/{pid}/discover")).json()
-    assert "claude-opus-5-5" in [m["model_key"] for m in found]
+    assert "claude-opus-5-6" in [m["model_key"] for m in found]
     models = (
         await client.post(
-            f"/api/providers/{pid}/models/import", json={"model_keys": ["claude-opus-5-5"]}
+            f"/api/providers/{pid}/models/import", json={"model_keys": ["claude-opus-5-6"]}
         )
     ).json()
     await client.put("/api/settings/models", json={"chat": models[0]["id"]})

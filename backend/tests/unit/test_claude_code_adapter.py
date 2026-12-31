@@ -355,3 +355,19 @@ async def test_regenerating_the_first_answer_starts_a_new_session(fake: FakeRunn
     await run(req([user("only")]))
     body = fake.bodies[-1]
     assert body["claude_session_id"] is None and body["fork"] is None
+
+
+@pytest.mark.parametrize(
+    ("key", "name"),
+    [
+        ("claude-opus-5-6", "Claude Opus 5.6 (subscription)"),
+        ("claude-sonnet-5", "Claude Sonnet 5 (subscription)"),
+        ("claude-haiku-4-5-20251001", "Claude Haiku 4.5 (subscription)"),
+        ("claude-sonnet-5-20260401", "Claude Sonnet 5 (subscription)"),
+        ("claude-something-new", "claude-something-new (subscription)"),
+    ],
+)
+def test_subscription_model_names_come_from_the_id(key: str, name: str):
+    from app.providers.claude_code_models import display_name
+
+    assert display_name(key) == name

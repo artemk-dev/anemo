@@ -163,7 +163,7 @@ async def test_compact_is_refused_when_there_is_nothing_or_claude_code_does_it(a
     pid = r.json()["id"]
     models = (
         await authed.post(
-            f"/api/providers/{pid}/models/import", json={"model_keys": ["claude-opus-5-5"]}
+            f"/api/providers/{pid}/models/import", json={"model_keys": ["claude-opus-5-6"]}
         )
     ).json()
     await authed.patch(f"/api/conversations/{cid}", json={"model_id": models[0]["id"]})

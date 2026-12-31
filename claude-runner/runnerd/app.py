@@ -9,6 +9,7 @@ API (all but /health need `Authorization: Bearer <token>`):
   POST   /sessions/{key}/interrupt
   DELETE /sessions/{key}        end the session's process
   POST   /oneshot               a stateless request (titles, summaries) -> NDJSON
+  GET    /models                the models Claude Code offers this login
   GET    /health                {logged_in, auth_method, cli_version, ...}
 
 The token is random per start and written to RUNNER_TOKEN_FILE, a volume only this
@@ -37,7 +38,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 import launch
-from sessions import ProcessConfig, RunnerError, Session, digest, render_gone
+from sessions import ProcessConfig, RunnerError, Session, digest, list_models, render_gone
 
 log = logging.getLogger("claude-runner")
 logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"), format="%(levelname)s %(name)s %(message)s")
@@ -46,10 +47,15 @@ TOKEN_FILE = os.environ.get("RUNNER_TOKEN_FILE", "/run/claude-runner/token")
 MAX_PROCESSES = int(os.environ.get("RUNNER_MAX_PROCESSES", "6"))
 LOCK_WAIT_S = float(os.environ.get("RUNNER_LOCK_WAIT_S", "30"))
 HEALTH_CACHE_S = 30.0
+# Asking for the models starts a CLI process, and the worker asks every 30 s.
+MODELS_CACHE_S = 3600.0
+MODELS_RETRY_S = 300.0  # after a failure
 
 _token = os.environ.get("RUNNER_TOKEN") or secrets.token_urlsafe(32)
 _sessions: dict[str, Session] = {}
 _health: tuple[float, dict[str, Any]] | None = None
+_models: tuple[float, list[dict[str, str]]] | None = None  # (valid until, models)
+_models_lock = asyncio.Lock()
 
 
 def _write_token() -> None:
@@ -337,3 +343,19 @@ async def health() -> dict[str, Any]:
     }
     _health = (time.monotonic(), result)
     return result
+
+
+@app.get("/models")
+async def models(request: Request) -> dict[str, Any]:
+    """The models Claude Code offers this login; empty when it could not say."""
+    global _models
+    _check_auth(request)
+    async with _models_lock:
+        if _models is None or time.monotonic() >= _models[0]:
+            found: list[dict[str, str]] = []
+            try:
+                found = await asyncio.wait_for(list_models(), 30)
+            except (RunnerError, TimeoutError):
+                log.warning("could not list the models", exc_info=True)
+            _models = (time.monotonic() + (MODELS_CACHE_S if found else MODELS_RETRY_S), found)
+        return {"models": _models[1]}

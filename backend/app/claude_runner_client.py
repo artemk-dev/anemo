@@ -20,7 +20,9 @@ from app.core.config import get_settings
 log = logging.getLogger(__name__)
 
 STATUS_KEY = "claude_runner:status"  # Redis: the runner's health, as last seen by a worker
+MODELS_KEY = "claude_runner:models"  # Redis: the models Claude Code offers, cached by a worker
 STATUS_TTL_S = 120
+MODELS_TTL_S = 600
 LOGIN_COMMAND = "docker compose exec -it claude-runner claude auth login"
 
 
@@ -102,6 +104,18 @@ async def health() -> dict[str, Any]:
     }
 
 
+async def fetch_models() -> list[str]:
+    """Full ids of the models Claude Code offers the signed-in subscription."""
+    url, token, transport = _connection()
+    async with httpx.AsyncClient(base_url=url, transport=transport, timeout=40) as client:
+        r = await client.get("/models", headers={"Authorization": f"Bearer {token}"})
+        r.raise_for_status()
+        items = r.json().get("models")
+    if not isinstance(items, list):
+        return []
+    return [str(m["model_key"]) for m in items if isinstance(m, dict) and m.get("model_key")]
+
+
 async def publish_status() -> None:
     """Called by the worker every few seconds: the app cannot reach the runner, so it
     shows what the worker saw last (Settings > Providers & Models)."""
@@ -112,7 +126,7 @@ async def publish_status() -> None:
     before = await redis.get(STATUS_KEY)
     if not available():
         if before is not None:
-            await redis.delete(STATUS_KEY)
+            await redis.delete(STATUS_KEY, MODELS_KEY)
             await bus.publish_global("claude_code.status", {})
         return
     try:
@@ -121,6 +135,12 @@ async def publish_status() -> None:
         status = {"running": False}
     text = json.dumps(status)
     await redis.set(STATUS_KEY, text, ex=STATUS_TTL_S)
+    if status.get("logged_in"):
+        try:
+            if models := await fetch_models():
+                await redis.set(MODELS_KEY, json.dumps(models), ex=MODELS_TTL_S)
+        except (RunnerUnavailable, httpx.HTTPError, ValueError):  # e.g. an older runner image
+            log.debug("claude-runner models not cached", exc_info=True)
     # Settings listens for this instead of asking every 15 s: only when it changed.
     if before is None or (before.decode() if isinstance(before, bytes) else before) != text:
         await bus.publish_global("claude_code.status", {})
@@ -149,3 +169,16 @@ async def read_status() -> dict[str, Any]:
         "login_command": LOGIN_COMMAND,
         "start_command": "docker compose --profile claude up -d",
     }
+
+
+async def read_cached_models() -> list[str]:
+    """The model ids a worker last got from the runner, or [] when there are none."""
+    from app.core.redis import get_redis
+
+    try:
+        raw = await get_redis().get(MODELS_KEY)
+        data = json.loads(raw) if raw else []
+    except Exception:  # noqa: BLE001 - no Redis: the built-in list is shown
+        log.debug("no runner models", exc_info=True)
+        return []
+    return [m for m in data if isinstance(m, str)] if isinstance(data, list) else []

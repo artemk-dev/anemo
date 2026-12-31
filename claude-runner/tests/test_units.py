@@ -4,7 +4,7 @@ CLI errors are classified."""
 import json
 
 import launch
-from sessions import classify_error, render_gone, start_error
+from sessions import classify_error, parse_models, render_gone, start_error
 
 
 def test_child_env_is_an_allowlist() -> None:
@@ -93,3 +93,14 @@ def test_results_for_gone_calls_become_a_message() -> None:
     text = render_gone([{"tool_use_id": "t1", "name": "read_file",
                          "content": [{"type": "text", "text": "hello"}]}])
     assert "Result of read_file (t1):\nhello" in text
+
+
+def test_models_are_full_ids_without_repeats() -> None:
+    assert parse_models([
+        {"value": "default", "resolvedModel": "claude-opus-5-6"},
+        {"value": "opus", "resolvedModel": "claude-opus-5-6"},
+        {"value": "sonnet[1m]", "resolvedModel": "claude-sonnet-5-6[1m]"},
+        {"value": "alias-only"},
+        "nonsense",
+    ]) == [{"model_key": "claude-opus-5-6"}, {"model_key": "claude-sonnet-5-6"}]
+    assert parse_models(None) == []

@@ -445,7 +445,7 @@ class ClaudeCodeAdapter:
         self.cfg = cfg
 
     async def list_models(self) -> list[DiscoveredModel]:
-        return subscription_models()
+        return await subscription_models()
 
     async def embed(self, model: str, texts: list[str]) -> EmbedResult:
         raise ProviderError("A Claude subscription offers no embedding models.", retryable=False)

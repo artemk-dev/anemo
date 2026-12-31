@@ -9,7 +9,7 @@ and sessions survive eviction and a runner restart with the prompt prefix intact
 import json
 from typing import Any
 
-from tests.conftest import DECOYS, Runner
+from tests.conftest import DECOYS, TOKEN, Runner
 from tests.fake_api import text, tool_use
 
 MODEL = "claude-sonnet-5-5"
@@ -229,7 +229,7 @@ def test_health_reports_only_three_facts(runner: Runner) -> None:
     runner.start()
     h = httpx.get(f"{runner.url}/health", timeout=60).json()
     assert set(h) == {"ok", "logged_in", "auth_method", "cli_version", "subscription", "message"}
-    assert h["cli_version"].startswith("2.1.321")
+    assert h["cli_version"].startswith("2.1.358")
     assert h["subscription"] is False  # the tests use an API key, not a subscription
     assert httpx.post(f"{runner.url}/sessions/x/turn", json=message("x")).status_code == 401
 
@@ -271,3 +271,17 @@ def test_a_turn_whose_worker_went_away_does_not_keep_the_session_busy(runner: Ru
     assert [e for e in events if e["type"] == "error"] == []
     assert events[-1]["type"] == "end"
     assert "Here now." in "".join(e["text"] for e in events if e["type"] == "text")
+
+
+def test_models_are_listed_without_a_model_request(runner: Runner) -> None:
+    import httpx
+
+    runner.start()
+    assert httpx.get(f"{runner.url}/models").status_code == 401
+    r = httpx.get(f"{runner.url}/models", headers={"Authorization": f"Bearer {TOKEN}"}, timeout=60)
+    keys = [m["model_key"] for m in r.json()["models"]]
+    # The families, not the versions: those change with the pinned Claude Code.
+    for family in ("opus", "sonnet", "haiku"):
+        assert any(k.startswith(f"claude-{family}-") for k in keys), keys
+    assert len(keys) == len(set(keys))
+    assert runner.api.requests == []
