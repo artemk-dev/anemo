@@ -367,4 +367,21 @@ describe('Antigravity stream-json timeline', () => {
     expect(sub?.result).toMatchObject({ text: 'Looks clean', isError: false })
     expect(resultOf(items)).toMatchObject({ subtype: 'success', isError: false, text: 'All fixed.', durationMs: 4500, numTurns: 2 })
   })
+
+  // The shape the server reads too (parse_agy.py): text and tool_info on the step itself.
+  it('reads the text and the tools of steps that carry them directly', () => {
+    at = 0
+    const step = (step_update: Record<string, unknown>) => ev({ event: 'step_update', step_update })
+    const tool_info = { name: 'run_command', parameters: { CommandLine: 'pytest -q' } }
+    const items = buildTimeline([
+      step({ step_index: 0, step_type: 'user_input', state: 'DONE', text_delta: 'Fix bug' }),
+      step({ step_index: 1, step_type: 'agent_response', state: 'ACTIVE', text_delta: 'Checking ' }),
+      step({ step_index: 1, step_type: 'agent_response', state: 'DONE', text_delta: 'the files.' }),
+      step({ step_index: 2, step_type: 'tool', state: 'ACTIVE', tool_name: 'run_command', tool_info }),
+      step({ step_index: 2, step_type: 'tool', state: 'DONE', tool_name: 'run_command', tool_info: { ...tool_info, output: '3 passed' } }),
+    ])
+    expect(items.map((i) => i.kind)).toEqual(['text', 'tool'])
+    expect(items[0]).toMatchObject({ text: 'Checking the files.' })
+    expect(items[1]).toMatchObject({ call: { name: 'run_command', input: { CommandLine: 'pytest -q' }, result: { text: '3 passed', isError: false } } })
+  })
 })

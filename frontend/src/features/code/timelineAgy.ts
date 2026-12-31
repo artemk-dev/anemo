@@ -70,10 +70,11 @@ export function applyAgyEvent(
   if (kind === 'step_update') {
     const step = obj(e.step_update) ?? e
     const stepIdx = num(step.step_index) ?? seq
-    const stepStatus = str(step.status)?.toUpperCase() ?? ''
+    const stepStatus = (str(step.status) ?? str(step.state))?.toUpperCase() ?? ''
+    if (step.step_type === 'user_input') return // The prompt again.
 
-    // 1) Agent response text / thinking deltas
-    const resp = obj(step.agent_response)
+    // 1) Agent response text / thinking deltas (in `agent_response`, or on the step itself)
+    const resp = obj(step.agent_response) ?? (str(step.text_delta) ? { text_delta: step.text_delta } : undefined)
     if (resp) {
       const thinkDelta = str(resp.thinking_delta) ?? str(resp.thought_delta)
       const thinkFull = str(resp.thinking) ?? str(resp.thought)
@@ -117,9 +118,9 @@ export function applyAgyEvent(
     }
 
     // 2) Tool invocation / update
-    const tool = obj(step.tool) ?? obj(step.tool_call)
+    const tool = obj(step.tool) ?? obj(step.tool_call) ?? obj(step.tool_info)
     if (tool) {
-      const name = str(tool.tool_name) ?? str(tool.name) ?? 'tool'
+      const name = str(tool.tool_name) ?? str(tool.name) ?? str(step.tool_name) ?? 'tool'
       const params = obj(tool.parameters) ?? obj(tool.arguments) ?? obj(tool.input) ?? {}
       let call = state.toolSteps.get(stepIdx)
       if (!call) {
