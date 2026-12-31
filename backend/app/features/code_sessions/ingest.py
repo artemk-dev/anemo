@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from pydantic import ValidationError
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -31,6 +31,7 @@ from app.features.code_sessions import (
     parse_opencode,
     resume,
     service,
+    threads,
     titles,
     trim,
     usage,
@@ -114,63 +115,6 @@ def _result_state(job: CodeJob, result: parse.Result) -> None:
         _end(job, "failed" if result.failed else "done")
 
 
-# -- threads (D8) ----------------------------------------------------------------------------
-
-
-async def _join_parent(db: AsyncSession, job: CodeJob) -> bool:
-    """A job that starts its own thread and resumes a session another job of its
-    device had joins that job's thread (its own followers with it)."""
-    if job.thread_id != job.id or not job.resume_session:
-        return False
-    parent = await db.scalar(
-        select(CodeJob)
-        .where(
-            CodeJob.device_id == job.device_id,
-            CodeJob.session_id == job.resume_session,
-            CodeJob.id != job.id,
-            CodeJob.thread_id != job.id,
-        )
-        .order_by(CodeJob.started_at, CodeJob.id)
-        .limit(1)
-    )
-    if parent is None:
-        return False
-    await _move_threads(db, [job.id], parent.thread_id)
-    job.thread_id = parent.thread_id
-    return True
-
-
-async def _adopt_followers(db: AsyncSession, job: CodeJob) -> bool:
-    """The job's session id is known now: jobs of its device that resume it and start
-    their own thread move into the job's thread (with their own followers)."""
-    if not job.session_id:
-        return False
-    roots = list(
-        await db.scalars(
-            select(CodeJob.id).where(
-                CodeJob.device_id == job.device_id,
-                CodeJob.resume_session == job.session_id,
-                CodeJob.id != job.id,
-                CodeJob.thread_id == CodeJob.id,
-                CodeJob.id != job.thread_id,  # never a circle
-            )
-        )
-    )
-    if not roots:
-        return False
-    await _move_threads(db, roots, job.thread_id)
-    return True
-
-
-async def _move_threads(db: AsyncSession, roots: list[uuid.UUID], into: uuid.UUID) -> None:
-    await db.execute(
-        update(CodeJob)
-        .where(CodeJob.thread_id.in_(roots))
-        .values(thread_id=into)
-        .execution_options(synchronize_session="fetch")
-    )
-
-
 # -- code.job --------------------------------------------------------------------------------
 
 
@@ -231,7 +175,7 @@ async def _job(db: AsyncSession, device_id: uuid.UUID, data: JobIn) -> tuple[Cod
         _client_state(job, data.state, data.ended)
     job.input_open = data.input and job.state == "running"
     changes.input_opened = job.input_open and not was_open
-    changes.thread_changed = await _join_parent(db, job)
+    changes.thread_changed = await threads.join_parent(db, job)
     return job, changes
 
 
@@ -428,7 +372,7 @@ async def _events(db: AsyncSession, job: CodeJob, frame: EventsFrame) -> _Change
     if min(inserted) <= job.last_seq + 1:
         job.last_seq = await _contiguous(db, job)
     if session_known:
-        changes.thread_changed = await _adopt_followers(db, job)
+        changes.thread_changed = await threads.adopt_followers(db, job)
     changes.stored = list(
         await db.scalars(
             select(CodeJobEvent)
@@ -645,7 +589,7 @@ async def started(device_id: uuid.UUID, start: Started) -> CodeJob:
             job.images = start.images
             job.prompt = start.prompt[:20_000]
             job.title = _title(start.prompt, start.job_key)
-        changes.thread_changed = await _join_parent(db, job)
+        changes.thread_changed = await threads.join_parent(db, job)
         await _finish(db, job)
         await _publish(db, job, changes)
         return job
