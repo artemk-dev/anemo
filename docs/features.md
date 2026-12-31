@@ -1364,6 +1364,14 @@ same session, cancel them, and the agent does the same with the `code_*` tools.
   each was delivered. A job that can't take messages (started by `cc.ps1`, an older
   Anemo Desktop or a Mac) gets them as its next follow-up when it ends, sent by the
   server, also with no browser open. Needs Anemo Desktop 1.9.0 on Windows.
+- **Switch the engine in a thread**: *Engine* in the follow-up box's options hands the
+  thread to another one the computer has (Claude Code, Antigravity, or OpenCode with any of
+  its providers' models), for example when one reached its usage limit. It works in the same
+  folder and is told what happened so far; going back resumes the first one's own session.
+  This sends the conversation so far to the other engine's provider.
+- **See what the agent sees**: images a job looks at (a screenshot it opened, one a tool
+  answered with) are shown in its timeline; a tap shows one large. Needs Anemo Desktop
+  1.14.0; the computer must be online the first time an image is shown.
 - **Auto continue after the usage limit**: a job that stopped at the limit shows *Limit
   reached* with the reset time and an **Auto continue** switch: on, the job resumes its
   session with "Continue where you left off." a few minutes after the reset (when the

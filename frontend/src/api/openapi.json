@@ -18608,6 +18608,80 @@
         }
       }
     },
+    "/api/code/jobs/{job_id}/events/{seq}/images/{position}": {
+      "get": {
+        "tags": [
+          "code"
+        ],
+        "summary": "Job Image",
+        "description": "An image the job looked at: number `position` in the event `seq`. Read from its\ncomputer the first time (which must be online), kept with the job after that.",
+        "operationId": "job_image_api_code_jobs__job_id__events__seq__images__position__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "seq",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "title": "Seq"
+            }
+          },
+          {
+            "name": "position",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 99,
+              "minimum": 0,
+              "title": "Position"
+            }
+          },
+          {
+            "name": "aiw_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Aiw Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/code/jobs/{job_id}/stream": {
       "get": {
         "tags": [
@@ -18798,7 +18872,7 @@
           "code"
         ],
         "summary": "Follow Up",
-        "description": "Resume the session of the thread's last job (it must have ended): the new job.",
+        "description": "Resume the session of the thread's last job (it must have ended): the new job. With\nanother `engine`, that one takes the thread over, told what happened so far.",
         "operationId": "follow_up_api_code_jobs__job_id__follow_up_post",
         "parameters": [
           {
@@ -18868,7 +18942,7 @@
           "code"
         ],
         "summary": "Send Message",
-        "description": "A message for the thread: handed to its running job, which takes it in at its next\nstep (`now`: after interrupting the current one), or sent as the next follow-up when\nthe job can't take it or has ended. With other `model`, `effort` or\n`subagent_model`, a running job is stopped and its session resumed with them.",
+        "description": "A message for the thread: handed to its running job, which takes it in at its next\nstep (`now`: after interrupting the current one), or sent as the next follow-up when\nthe job can't take it or has ended. With another `engine`, `model`,\n`effort` or `subagent_model`, a running job is stopped and the thread goes on with them.",
         "operationId": "send_message_api_code_jobs__job_id__messages_post",
         "parameters": [
           {
@@ -30349,6 +30423,23 @@
             "minLength": 1,
             "title": "Prompt"
           },
+          "engine": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "claude",
+                  "antigravity",
+                  "opencode"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine",
+            "description": "Go on with this engine: the thread stays, and what happened so far is handed over (default: the engine of the thread's last job)"
+          },
           "model": {
             "anyOf": [
               {
@@ -31029,6 +31120,22 @@
             "title": "Images",
             "default": []
           },
+          "switched_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "claude",
+                  "antigravity",
+                  "opencode"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Switched From"
+          },
           "tokens": {
             "anyOf": [
               {
@@ -31188,6 +31295,23 @@
             ],
             "title": "Now",
             "description": "Interrupt the job's current step and send it at once (default: queue)"
+          },
+          "engine": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "claude",
+                  "antigravity",
+                  "opencode"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine",
+            "description": "Go on with this engine: the thread stays, and what happened so far is handed over (default: the engine of the thread's last job)"
           },
           "model": {
             "anyOf": [
@@ -31357,6 +31481,22 @@
               }
             ],
             "title": "Follow Up Job Id"
+          },
+          "engine": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "claude",
+                  "antigravity",
+                  "opencode"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine"
           }
         },
         "type": "object",

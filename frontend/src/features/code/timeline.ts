@@ -138,16 +138,16 @@ export type { ResultInfo, TimelineItem, ToolCall, ToolResult } from './timelineT
 type Dropped = Extract<TimelineItem, { kind: 'dropped' }>
 
 /** The text of a tool_result's `content`: a string, or blocks of which the text ones count. */
-function resultText(content: unknown): { text: string; images: number } {
-  if (typeof content === 'string') return { text: content, images: 0 }
+function resultText(content: unknown): { text: string; count: number } {
+  if (typeof content === 'string') return { text: content, count: 0 }
   const texts: string[] = []
-  let images = 0
+  let count = 0
   for (const block of arr(content)) {
     const b = obj(block)
     if (b?.type === 'text' && typeof b.text === 'string') texts.push(b.text)
-    else if (b?.type === 'image') images += 1
+    else if (b?.type === 'image') count += 1
   }
-  return { text: texts.join('\n'), images }
+  return { text: texts.join('\n'), count }
 }
 
 /** A message's content blocks (a plain string is one text block). */
@@ -255,9 +255,11 @@ export function buildTimeline(events: readonly CodeEvent[]): TimelineItem[] {
         }
         const blocks = blocksOf(e)
         const results = blocks.filter((b) => b.type === 'tool_result')
+        let position = 0 // the event's images are numbered across its results
         for (const b of blocks) {
           if (b.type === 'tool_result') {
-            const { text, images } = resultText(b.content)
+            const { text, count } = resultText(b.content)
+            const images = Array.from({ length: count }, () => ({ seq, position: position++ }))
             const result: ToolResult = {
               seq, text, images, trimmed, isError: b.is_error === true,
               // The details belong to the one result of the event (that is how Claude Code writes them).

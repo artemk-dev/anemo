@@ -28,6 +28,7 @@ import { ENGINE_LABELS, slashCommand } from './codeCommands'
 import { type CodeImage, imageIds, useCodeImages, useImageDrop } from './codeImages'
 import { openCodeCommand } from './commandStore'
 import { CodeOptionFields, MODEL_ID_RE } from './CodeOptionFields'
+import { CODE_ENGINES, supportsEngine } from './engines'
 import { useSlashMenu } from './SlashMenu'
 import { AddImagesButton, ImageChips } from './ImageAttachments'
 import { newJobDraft } from './newJobDraft'
@@ -35,13 +36,6 @@ import { ProjectPicker } from './ProjectPicker'
 import { knownProject, validProjectName } from './projects'
 
 const refuse = (message: string) => toast({ message })
-
-function supportsEngine(d: CodeDevice | undefined, engine: CodeEngine): boolean {
-  if (!d) return false
-  if (engine === 'antigravity') return Boolean(d.engines_known && d.engines?.includes('antigravity'))
-  if (engine === 'opencode') return Boolean(d.opencode_supported && d.engines_known && d.engines?.includes('opencode'))
-  return !d.engines_known || Boolean(d.engines?.includes('claude'))
-}
 
 export function NewJobDialog({
   open,
@@ -214,7 +208,7 @@ export function NewJobDialog({
             <Field label={t('Engine')} error={engineWhy ?? undefined}>
               <Select aria-label={t('Engine')} value={engine}
                 onValueChange={(v) => setEngine(v as CodeEngine)}
-                options={(['claude', 'antigravity', 'opencode'] as const).map((eng) => ({ value: eng, label: ENGINE_LABELS[eng] }))} />
+                options={CODE_ENGINES.map((eng) => ({ value: eng, label: ENGINE_LABELS[eng] }))} />
             </Field>
           </div>
         )}

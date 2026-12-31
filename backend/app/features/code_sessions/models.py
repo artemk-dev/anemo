@@ -140,6 +140,10 @@ class CodeJob(Base, IdMixin, TimestampMixin):
     images: Mapped[list[dict[str, str]]] = mapped_column(
         JSONB, default=list, server_default=text("'[]'::jsonb")
     )
+    # The engine the thread ran on before this job took it over (handover.py, §17); None: a
+    # job of the same engine, or a thread's first. The computer's prompt.txt then also holds
+    # the handover, so `prompt` stays the user's, as with images.
+    switched_from: Mapped[CodeEngine | None] = mapped_column(String(20))
     # The last result's token counts ({input, output, cache_read, cache_creation,
     # requests}: requests, the API calls it took, since spec 45).
     tokens: Mapped[dict[str, int] | None] = mapped_column(JSONB)
@@ -237,8 +241,9 @@ class CodeMessage(Base, IdMixin, TimestampMixin):
     )
     # queue: at the job's next step; now: interrupt the current one first.
     mode: Mapped[str] = mapped_column(String(10), default="queue", server_default="queue")
-    # Other options for the thread from here on ({model?, effort?, subagent_model?}; spec
-    # 45 §3): a running job is stopped and its session resumed with them.
+    # Other options for the thread from here on ({engine?, model?, effort?,
+    # subagent_model?}; spec 45 §3, §17): a running job is stopped and the thread goes on
+    # with them.
     options: Mapped[dict[str, str] | None] = mapped_column(JSONB)
     state: Mapped[MessageState] = mapped_column(String(20), default="queued")
     note: Mapped[str | None] = mapped_column(String(500))  # why it is held or waits
@@ -271,3 +276,23 @@ class CodeJobEvent(Base, IdMixin, TimestampMixin):
     size: Mapped[int] = mapped_column(Integer)  # UTF-8 bytes of the stored JSON
     trimmed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     dropped: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+
+
+class CodeJobImage(Base, IdMixin, TimestampMixin):
+    """An image a job looked at (§18), kept once the page showed it: image `position` of the
+    event `seq`, as a scaled-down attachment."""
+
+    __tablename__ = "code_job_images"
+    __table_args__ = (
+        UniqueConstraint("job_id", "seq", "position"),
+        Index("ix_code_job_images_attachment_id", "attachment_id"),
+    )
+
+    job_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("code_jobs.id", ondelete="CASCADE")
+    )
+    seq: Mapped[int] = mapped_column(Integer)
+    position: Mapped[int] = mapped_column(Integer)
+    attachment_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("attachments.id", ondelete="CASCADE")
+    )

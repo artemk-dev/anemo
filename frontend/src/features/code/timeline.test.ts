@@ -205,7 +205,7 @@ describe('buildTimeline', () => {
     ])
     expect(items.map((i) => i.kind)).toEqual(['other', 'text', 'tool', 'tool', 'other', 'system'])
     const orphan = tools(items)[1]
-    expect(orphan).toMatchObject({ id: 'nobody', name: '', result: { text: '', images: 1 } })
+    expect(orphan).toMatchObject({ id: 'nobody', name: '', result: { text: '', images: [{ position: 0 }] } })
   })
 })
 
@@ -383,5 +383,34 @@ describe('Antigravity stream-json timeline', () => {
     expect(items.map((i) => i.kind)).toEqual(['text', 'tool'])
     expect(items[0]).toMatchObject({ text: 'Checking the files.' })
     expect(items[1]).toMatchObject({ call: { name: 'run_command', input: { CommandLine: 'pytest -q' }, result: { text: '3 passed', isError: false } } })
+  })
+})
+
+describe('the images a job looked at', () => {
+  const image = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'iVBO…' } }
+  const imagesOf = (events: CodeEvent[]) => buildTimeline(events).flatMap((i) => (i.kind === 'tool' ? [i.call.result?.images] : []))
+
+  it('numbers the images of an event across its results', () => {
+    at = 0
+    const events = [
+      ev({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'a', name: 'Read', input: {} }, { type: 'tool_use', id: 'b', name: 'Read', input: {} }] } }),
+      ev({ type: 'user', message: { content: [
+        { type: 'tool_result', tool_use_id: 'a', content: [image, { type: 'text', text: 'x' }, image] },
+        { type: 'tool_result', tool_use_id: 'b', content: [image] },
+      ] } }),
+    ]
+    const seq = events[1].seq
+    expect(imagesOf(events)).toEqual([[{ seq, position: 0 }, { seq, position: 1 }], [{ seq, position: 2 }]])
+  })
+
+  it('finds those OpenCode attached and those Antigravity opened', () => {
+    at = 0
+    const attachments = [{ mime: 'application/pdf', url: 'x' }, { mime: 'image/png', url: 'data:…' }]
+    const oc = ev({ type: 'tool_use', part: { tool: 'read', callID: 'c', state: { status: 'completed', output: '', attachments } } })
+    expect(imagesOf([oc])).toEqual([[{ seq: oc.seq, position: 0 }]])
+    const view = (state: string, file: string, step_index: number) =>
+      ev({ event: 'step_update', step_update: { step_index, state, tool_name: 'view_file', tool_info: { parameters: { AbsolutePath: file } } } })
+    const done = view('DONE', '/dev/shot.PNG', 1)
+    expect(imagesOf([done, view('DONE', '/dev/a.ts', 2)])).toEqual([[{ seq: done.seq, position: 0 }], []])
   })
 })

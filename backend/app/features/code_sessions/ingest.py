@@ -150,9 +150,9 @@ async def _job(db: AsyncSession, device_id: uuid.UUID, data: JobIn) -> tuple[Cod
     job.job_dir = data.device_job_dir
     job.project = data.project
     job.dir = data.dir
-    if not job.images:
-        # With images, the computer's prompt.txt also lists their paths: the prompt
-        # Anemo sent (started()) is the one to show.
+    if not job.images and job.switched_from is None:
+        # The computer's prompt.txt also lists the images' paths, or holds the handover
+        # (§17): then the prompt Anemo sent (started()) is the one to show.
         job.prompt = data.prompt
         job.title = _title(data.prompt, data.id)
     job.started_at = data.started
@@ -543,6 +543,8 @@ class Started:
     effort: str | None = None  # spec 45 §3
     subagent_model: str | None = None
     engine: CodeEngine = "claude"
+    switched_from: CodeEngine | None = None  # it takes the thread over from this one (§17)
+    thread_id: uuid.UUID | None = None  # that thread: no session says it belongs there
 
 
 async def started(device_id: uuid.UUID, start: Started) -> CodeJob:
@@ -584,12 +586,15 @@ async def started(device_id: uuid.UUID, start: Started) -> CodeJob:
         job.run_id = job.run_id or start.run_id
         job.effort = start.effort
         job.subagent_model = start.subagent_model
-        if start.images:
-            # Prompt as Anemo sent it wins over prompt.txt (which lists image paths).
+        job.switched_from = start.switched_from
+        if start.images or start.switched_from:
+            # Prompt as Anemo sent it wins over prompt.txt (image paths, a handover).
             job.images = start.images
             job.prompt = start.prompt[:20_000]
             job.title = _title(start.prompt, start.job_key)
-        changes.thread_changed = await threads.join_parent(db, job)
+        changes.thread_changed = await threads.join(
+            db, job, start.thread_id
+        ) or await threads.join_parent(db, job)
         await _finish(db, job)
         await _publish(db, job, changes)
         return job

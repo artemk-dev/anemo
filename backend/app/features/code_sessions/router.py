@@ -21,8 +21,8 @@ import uuid
 from collections.abc import AsyncIterator
 from datetime import datetime
 
-from fastapi import APIRouter, Header, Query, Request
-from fastapi.responses import StreamingResponse
+from fastapi import APIRouter, Header, Path, Query, Request
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import Field
 from redis.exceptions import RedisError
 
@@ -31,6 +31,7 @@ from app.api.sse import comment, frame, sse_response
 from app.core.db import get_sessionmaker
 from app.core.errors import AppError
 from app.events import bus
+from app.features.attachments import service as attachments
 from app.features.code_sessions import (
     autocontinue,
     cache,
@@ -42,6 +43,7 @@ from app.features.code_sessions import (
     parse_opencode,
     service,
     usage,
+    viewed_images,
 )
 from app.features.code_sessions.models import State
 from app.features.code_sessions.schemas import (
@@ -159,6 +161,29 @@ async def job_events(
     return await service.events(db, job_id, after_seq=after_seq, limit=limit)
 
 
+@router.get("/jobs/{job_id}/events/{seq}/images/{position}", response_class=FileResponse)
+async def job_image(
+    job_id: uuid.UUID,
+    db: Db,
+    seq: int = Path(ge=1),
+    position: int = Path(ge=0, le=viewed_images.MAX_POSITION),
+) -> FileResponse:
+    """An image the job looked at: number `position` in the event `seq`. Read from its
+    computer the first time (which must be online), kept with the job after that."""
+    att = await viewed_images.get(db, job_id, seq, position)
+    return FileResponse(
+        attachments.file_path(att),
+        media_type=att.mime,
+        filename=att.filename,
+        content_disposition_type="inline",
+        headers={
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'",
+            "Cache-Control": "private, max-age=604800, immutable",
+        },
+    )
+
+
 async def _snapshot(job_id: uuid.UUID) -> str | None:
     async with get_sessionmaker()() as db:
         job = await service.one_out(db, job_id)
@@ -254,11 +279,13 @@ async def start_job(body: CodeJobIn, db: Db) -> CodeJobOut:
 
 @router.post("/jobs/{job_id}/follow-up", response_model=CodeJobOut, status_code=201)
 async def follow_up(job_id: uuid.UUID, body: CodeFollowUpIn, db: Db) -> CodeJobOut:
-    """Resume the session of the thread's last job (it must have ended): the new job."""
+    """Resume the session of the thread's last job (it must have ended): the new job. With
+    another `engine`, that one takes the thread over, told what happened so far."""
     return await control.follow_up(
         db,
         job_id,
         prompt=body.prompt,
+        engine=body.engine,
         model=body.model,
         max_turns=body.max_turns,
         image_ids=body.image_ids,
@@ -271,8 +298,8 @@ async def follow_up(job_id: uuid.UUID, body: CodeFollowUpIn, db: Db) -> CodeJobO
 async def send_message(job_id: uuid.UUID, body: CodeMessageIn, db: Db) -> CodeMessageOut:
     """A message for the thread: handed to its running job, which takes it in at its next
     step (`now`: after interrupting the current one), or sent as the next follow-up when
-    the job can't take it or has ended. With other `model`, `effort` or
-    `subagent_model`, a running job is stopped and its session resumed with them."""
+    the job can't take it or has ended. With another `engine`, `model`,
+    `effort` or `subagent_model`, a running job is stopped and the thread goes on with them."""
     return await messages.create(
         db,
         job_id,
@@ -280,7 +307,10 @@ async def send_message(job_id: uuid.UUID, body: CodeMessageIn, db: Db) -> CodeMe
         image_ids=body.image_ids,
         now=bool(body.now),
         options=control.Options(
-            model=body.model, effort=body.effort, subagent_model=body.subagent_model
+            engine=body.engine,
+            model=body.model,
+            effort=body.effort,
+            subagent_model=body.subagent_model,
         ),
     )
 

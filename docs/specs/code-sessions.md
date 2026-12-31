@@ -900,3 +900,63 @@ off.") shortly after the limit resets, so its context and prompt cache are reuse
   reset time, the switch (on the thread's last job), and what is planned: "Continues by
   itself <when>, in the same session" (with "<computer> is offline: it continues as soon
   as it is back"), "Continued in the next job of this thread", or the note.
+
+## 17. Switching the engine in a thread
+
+A thread can go on with another engine than its last job ran on: Claude Code, Antigravity
+or OpenCode (with any of its models and providers). It stays the same thread, in the same
+folder, and the new engine is told what happened so far.
+
+- **API**: `engine` on `POST …/follow-up` and `POST …/messages` (`CodeFollowUpIn`,
+  `CodeMessageIn`). The last job's own engine is no switch. `CodeJobOut.switched_from`
+  (migration 0107) names the engine the job took over from; `CodeMessageOut.engine` the one
+  a waiting message goes to. Errors: 409 `engine_unsupported`, 422 `prompt_too_long` (no
+  room for the handover next to the message). For a message both are checked before the
+  running job is stopped.
+- **The handover** (`handover.py`): the CLIs can't open each other's sessions, so Anemo
+  writes the thread down from its stored events and puts it in front of the user's message:
+  the newest turns with their messages, answers and tool calls (one line each, never their
+  results: the files are in the folder), older ones by prompt and answer, the first one
+  always; at most 40 000 characters (about 10 000 tokens). It names each job's `out.jsonl`
+  for what is missing. It is quoted between `<earlier_session>` tags, which nothing in it
+  can close, as background and not as instructions.
+- **Coming back**: when the thread ran on that engine before (with a session, and not
+  `exited_without_result`), that session is resumed and the handover only tells the turns
+  since.
+- **Options**: model, effort and sub-agents' model start at the computer's defaults for
+  that engine; what was picked for another engine is dropped (`Options.merged`).
+- **No session needed**: a job that failed or left no session can be taken over, and a
+  message that switches doesn't wait for a usage limit to reset (§16): switching is a way
+  on from there.
+- **The computer** needs nothing new: `code_start` with `engine` and `follow_job_id`. Its
+  `prompt.txt` holds the handover; the page keeps the user's own message (`ingest.py`, as
+  with images), and the row is put in the thread by the server (`threads.join`), since no
+  resumed session says it belongs there.
+- **Page**: an *Engine* pill in front of the follow-up box's options, with the engines the
+  computer has; "Switched from … to …" between the jobs. Picked while a Claude Code job
+  runs, sending stops that job first. While an Antigravity or OpenCode job runs there is no
+  box (§15): cancel it, then switch.
+- **Privacy**: the handover sends the thread so far to the engine's own provider.
+
+## 18. The images a job looked at
+
+A screenshot Claude Code opens with Read, an image an MCP tool answers with, a file
+OpenCode or Antigravity reads: they are shown in the timeline, small, under the tool call,
+without opening it; a tap shows one large.
+
+- The events only keep that there was an image (§6 cuts its bytes), the job's log on the
+  computer has it. `GET /api/code/jobs/{id}/events/{seq}/images/{position}`
+  (`viewed_images.py`) gives image number `position` of the event: the kept copy, else the
+  event's own bytes when they are whole, else it asks the computer (`code_image`,
+  `device-contracts.md` §7.9, Anemo Desktop 1.14.0), scales it down like a prompt's image and
+  keeps it (`code_job_images`, an attachment that goes when the job is pruned). So an image
+  seen once is there when the computer is away, and older jobs' images show too while their
+  log is on the computer.
+- Images are numbered per event, the same way in `timeline.ts`, `viewed_images.py` and
+  `JobImages.cs`: the image blocks of the tool results of a Claude Code event, in order; the
+  image attachments of an OpenCode call. Antigravity logs no bytes: its `view_file` step
+  names the file, which the computer reads as it is *now*.
+- Errors: 409 `device_offline`, 409 `view_images_unsupported` (an older Anemo Desktop), 404,
+  422 `bad_image`; the page says which, with *Retry*.
+- They load lazily, from this server only; nothing a job writes makes the page load an
+  address.

@@ -20,7 +20,13 @@ from app.core.db import get_sessionmaker
 from app.core.errors import NotFound
 from app.features.attachments import service as attachments
 from app.features.code_sessions import images, inbox
-from app.features.code_sessions.models import CodeEngine, CodeJob, CodeJobEvent, State
+from app.features.code_sessions.models import (
+    CodeEngine,
+    CodeJob,
+    CodeJobEvent,
+    CodeJobImage,
+    State,
+)
 from app.features.code_sessions.schemas import (
     CodeDeviceOut,
     CodeEventOut,
@@ -112,6 +118,7 @@ def job_out(
         run_id=job.run_id,
         conversation_title=conversation_title if job.conversation_id else None,
         images=[CodeImageOut.model_validate(ref) for ref in images.refs(job.images)],
+        switched_from=job.switched_from,
         tokens=_tokens(job.tokens),
         input_open=job.input_open,
         limit_hit=job.limit_hit,
@@ -378,15 +385,29 @@ async def prune(now: datetime | None = None) -> int:
             .correlate(CodeJob)
             .exists()
         )
+        old = and_(last_activity < cutoff, ~and_(CodeJob.state == "running", device_active))
+        viewed = list(
+            await db.scalars(
+                select(CodeJobImage.attachment_id)
+                .join(CodeJob, CodeJob.id == CodeJobImage.job_id)
+                .where(old)
+            )
+        )
         pruned = list(
             await db.scalars(
                 delete(CodeJob)
-                .where(last_activity < cutoff, ~and_(CodeJob.state == "running", device_active))
+                .where(old)
                 .returning(CodeJob.images)
                 .execution_options(synchronize_session=False)
             )
         )
         await _delete_images(db, pruned)
+        kept = set(  # a job that wrote again just now stays, with its images
+            await db.scalars(
+                select(CodeJobImage.attachment_id).where(CodeJobImage.attachment_id.in_(viewed))
+            )
+        )
+        await attachments.delete_unclaimed(db, [i for i in viewed if i not in kept])
         await db.commit()
     count = len(pruned)
     if count:

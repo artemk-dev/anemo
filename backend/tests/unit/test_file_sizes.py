@@ -16,7 +16,7 @@ ALLOWED: dict[str, int] = {
     "policy/shell_risk.py": 870,
     "features/activity/service.py": 853,
     "features/tasks/service.py": 728,
-    "features/code_sessions/ingest.py": 614,
+    "features/code_sessions/ingest.py": 619,
     "tools/builtin/code.py": 692,
     "providers/adapters/claude_code.py": 737,
     "tools/builtin/plugins.py": 691,

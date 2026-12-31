@@ -33,6 +33,16 @@ async def join_parent(db: AsyncSession, job: CodeJob) -> bool:
     return True
 
 
+async def join(db: AsyncSession, job: CodeJob, thread_id: uuid.UUID | None) -> bool:
+    """Put a job that starts its own thread into `thread_id` (with its followers): one that
+    took the thread over with another engine resumes no session that says so (§17)."""
+    if thread_id is None or job.thread_id != job.id or thread_id == job.id:
+        return False
+    await move_threads(db, [job.id], thread_id)
+    job.thread_id = thread_id
+    return True
+
+
 async def adopt_followers(db: AsyncSession, job: CodeJob) -> bool:
     """The job's session id is known now: jobs of its device that resume it and start
     their own thread move into the job's thread (with their own followers)."""

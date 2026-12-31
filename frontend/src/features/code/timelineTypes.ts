@@ -2,6 +2,12 @@
 
 export type Json = Record<string, unknown>
 
+/** Where an image of a tool's result is: the event, and its number in it. */
+export interface ViewedImage {
+  seq: number
+  position: number
+}
+
 export interface ToolResult {
   seq: number
   /** The text the model got back (text blocks joined). */
@@ -9,8 +15,8 @@ export interface ToolResult {
   isError: boolean
   /** Claude Code's own details of the result (`tool_use_result`): stdout/stderr, a patch, … */
   data?: Json
-  /** Image blocks in the result: never loaded, only counted. */
-  images: number
+  /** The images in the result: loaded from the server when shown (ViewedImages). */
+  images: ViewedImage[]
   trimmed: boolean
 }
 

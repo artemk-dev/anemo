@@ -24,9 +24,10 @@ import {
   useRemoveMessage, useSendMessage, useSendMessageNow, useThreadMessages,
 } from './api'
 import { type CodeImage, MAX_IMAGES, useCodeImages, useImageDrop } from './codeImages'
-import { choiceGiven, slashCommand } from './codeCommands'
+import { choiceGiven, ENGINE_LABELS, slashCommand } from './codeCommands'
 import { type CodeOptionChoice, CodeOptionPills } from './CodeOptionFields'
 import { openCodeCommand } from './commandStore'
+import { CODE_ENGINES, supportsEngine } from './engines'
 import { AddImagesButton, ImageChips, PromptImages } from './ImageAttachments'
 import { useSlashMenu } from './SlashMenu'
 import { codeQueue, useCodeQueue } from './queueStore'
@@ -135,6 +136,7 @@ const refuse = (message: string) => toast({ message })
  * ended (with a session to resume, on a computer that lets Anemo start jobs) it sends a
  * follow-up. While a Claude Code job runs it sends a message for the job (§15); for
  * Antigravity and OpenCode jobs live messages aren't offered while running (follow-ups work once done).
+ * With another engine picked, that one takes the thread over (§17), which needs no session.
  */
 export function FollowUpBox({ job, onSent }: { job: CodeJob; title?: string | null; onSent?: () => void }) {
   const followUp = useFollowUp(job.id)
@@ -157,26 +159,31 @@ export function FollowUpBox({ job, onSent }: { job: CodeJob; title?: string | nu
   // Touch screens: the on-screen keyboard's Enter adds a line, as in the chat.
   const touch = useMediaQuery('(pointer: coarse)')
   const phone = !useMediaQuery(DESKTOP)
-  const engine: CodeEngine = job.engine
-  const isClaude = engine === 'claude'
+  const isClaude = job.engine === 'claude'
   const running = job.state === 'running'
   const canStart = job.device.online && job.device.start
   // The options for what is sent next (spec 45 §3); undefined keeps the thread's.
   const [choice, setChoice] = useState<CodeOptionChoice>({})
   const [showOptions, setShowOptions] = useState(false)
   const changed = choiceGiven(choice)
+  const engine: CodeEngine = choice.engine ?? job.engine // of what is sent next
+  const switching = engine !== job.engine
+  const engines = CODE_ENGINES.filter((e) => supportsEngine(job.device, e))
+  const canSwitch = engines.some((e) => e !== job.engine)
   const openCodeModels = useOpenCodeModels(job.device.id, engine === 'opencode' && (showOptions || changed))
   const runCommand = (command: NonNullable<ReturnType<typeof slashCommand>>) => {
     setText('')
-    if (!isClaude) openCodeCommand({ command, engine, deviceId: job.device.id })
-    else openCodeCommand(command === 'context' && job.session_id ? { command, jobId: job.id } : { command, deviceId: job.device.id })
+    if (engine !== 'claude') openCodeCommand({ command, engine, deviceId: job.device.id })
+    else openCodeCommand(command === 'context' && job.session_id && !switching ? { command, jobId: job.id } : { command, deviceId: job.device.id })
   }
   const commands = Boolean(job.device.commands && job.device.online && job.device.start)
   const slash = useSlashMenu(text, runCommand, commands, engine)
 
   // Sent as typed; only a blank one is refused.
   const blank = text.trim() === ''
-  const sendable = !running && Boolean(job.session_id) && canStart
+  const lost = !running && !job.session_id // nothing to resume: only another engine can go on
+  const sendable = !running && (!lost || canSwitch) && canStart
+  const stuck = lost && !switching
   // Back into the box (in front of what is there), where it is kept as the draft: taken
   // back from the job first, so it isn't delivered meanwhile.
   const edit = (m: CodeMessage) => {
@@ -202,7 +209,7 @@ export function FollowUpBox({ job, onSent }: { job: CodeJob; title?: string | nu
     <div data-testid="queued-messages">
       {waiting.map((m) => (
         <MessageCard key={m.id} message={m} busy={busyId === m.id}
-          canSend={m.state === 'held' ? Boolean(job.session_id) && canStart : running ? job.device.cancel : canStart}
+          canSend={m.state === 'held' ? Boolean(job.session_id || (m.engine && m.engine !== job.engine)) && canStart : running ? job.device.cancel : canStart}
           onSend={() => sendNow(m)} onEdit={() => edit(m)} onRemove={() => drop1(m)} />
       ))}
     </div>
@@ -216,7 +223,7 @@ export function FollowUpBox({ job, onSent }: { job: CodeJob; title?: string | nu
   if (running ? !job.device.start : !sendable) {
     // Nothing can be sent from here; messages that wait are still shown, to copy or drop.
     const why = running ? null
-      : !job.session_id ? t('This job left no session to continue: start a new job to try again.')
+      : lost && !canSwitch ? t('This job left no session to continue: start a new job to try again.')
       : !job.device.online
         ? t('{device} is offline: a follow-up can be sent once it is back.', { device: job.device.name })
         : t('{device} doesn’t let Anemo start Claude Code jobs: turn on “Let Anemo start Claude Code jobs” in Anemo Desktop to send a follow-up.', { device: job.device.name })
@@ -244,7 +251,7 @@ export function FollowUpBox({ job, onSent }: { job: CodeJob; title?: string | nu
       runCommand(command)
       return
     }
-    if (blank || pending || images.uploading) return
+    if (blank || pending || images.uploading || stuck) return
     const options = changed ? choice : undefined
     if (running) {
       message.mutate({ prompt: text, images: draftImages, now: urgent, options }, {
@@ -265,6 +272,7 @@ export function FollowUpBox({ job, onSent }: { job: CodeJob; title?: string | nu
       submit()
     }
   }
+  const optionsOpen = showOptions || changed || lost
   const sendLabel = running ? t('Queue message') : t('Send')
   const spinner = <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
   return (
@@ -279,8 +287,9 @@ export function FollowUpBox({ job, onSent }: { job: CodeJob; title?: string | nu
         <ImageChips images={draftImages} pending={images.pending} onRemove={images.remove} className="px-1 pb-1.5 pt-0.5" />
         <div className="flex items-end gap-1">
           <AddImagesButton onFiles={images.add} count={images.count} disabled={pending} />
-          <button type="button" onClick={() => setShowOptions(!showOptions)} aria-expanded={showOptions || changed}
-            aria-label={t('Model and effort')} title={t('Model, effort and sub-agents for what you send next')}
+          <button type="button" onClick={() => setShowOptions(!showOptions)} aria-expanded={optionsOpen}
+            aria-label={canSwitch ? t('Engine, model and effort') : t('Model and effort')}
+            title={canSwitch ? t('Engine, model and effort for what you send next') : t('Model, effort and sub-agents for what you send next')}
             className={cn('press touch-target mb-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full hover:bg-surface-hover pointer-coarse:h-10 pointer-coarse:w-10',
               changed ? 'text-accent' : 'text-muted hover:text-text')}>
             <SlidersHorizontal aria-hidden="true" className="h-4 w-4" />
@@ -300,14 +309,21 @@ export function FollowUpBox({ job, onSent }: { job: CodeJob; title?: string | nu
             </button>
           )}
           <SendButton type="submit" label={sendLabel} title={images.uploading ? t('Waiting for the images to upload…') : running ? t('Queue: Claude Code takes it in after its current step') : sendLabel} quiet={running}
-            disabled={blank || pending || images.uploading}
+            disabled={blank || pending || images.uploading || stuck}
             icon={pending ? spinner : running ? <ListPlus className="h-4 w-4" /> : undefined} />
         </div>
-        {(showOptions || changed) && (
+        {optionsOpen && (
           <div className="space-y-1 px-1 pb-0.5 pt-1.5">
-            <CodeOptionPills engine={engine} value={choice} onChange={setChoice} options={Boolean(job.device.options)}
+            <CodeOptionPills engine={job.engine} engines={engines} value={choice} onChange={setChoice} options={Boolean(job.device.options)}
               openCodeModels={openCodeModels.data} disabled={pending} />
-            {running && changed && (
+            {stuck && <p className="text-xs text-muted">{t('This job left no session to continue: pick another engine to go on here, or start a new job.')}</p>}
+            {switching && (
+              <p className="text-xs text-muted">
+                {running && <>{t('Claude Code stops first.')} </>}
+                {t('{engine} takes over here: it gets the conversation so far with your message.', { engine: ENGINE_LABELS[engine] })}
+              </p>
+            )}
+            {running && changed && !switching && (
               <p className="text-xs text-muted">{t('Changing these stops Claude Code and resumes the session with them and your message.')}</p>
             )}
           </div>

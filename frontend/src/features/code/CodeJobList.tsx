@@ -57,6 +57,8 @@ function ThreadRow({ thread, selected, search }: { thread: CodeThread; selected:
   const ms = jobDurationMs(job)
   const pr = pullRequest(job.pr_url ?? thread.jobs.map((j) => j.pr_url).filter(Boolean).at(-1))
   const branch = job.branch
+  // With a job of a subscription in the thread, its cost isn't money spent.
+  const onlyOpenCode = thread.jobs.every((j) => j.engine === 'opencode')
   const followUps = thread.jobs.length - 1
   const queued = useCodeQueue((s) => s.byThread[thread.id])
   const prefetch = usePrefetchCodeJob()
@@ -82,8 +84,8 @@ function ThreadRow({ thread, selected, search }: { thread: CodeThread; selected:
           <span>{t('started {when}', { when: formatWhen(job.started_at) })}</span>
           {running ? <Elapsed since={job.started_at} /> : ms !== null && <span>{formatDuration(ms / 1000)}</span>}
           {thread.turns !== null && <span>{plural(thread.turns, '{n} turn', '{n} turns')}</span>}
-          {thread.costUsd !== null && (job.engine === 'opencode' ? thread.costUsd > 0 : true) && (
-            job.engine === 'opencode' ? (
+          {thread.costUsd !== null && (onlyOpenCode ? thread.costUsd > 0 : true) && (
+            onlyOpenCode ? (
               <span>{formatCost(thread.costUsd)}</span>
             ) : (
               <span title={t('API-equivalent cost: what these tokens would cost on the API, not money spent')}>

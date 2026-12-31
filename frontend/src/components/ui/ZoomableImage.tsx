@@ -39,7 +39,7 @@ const iconButton =
  *
  *   <ZoomableImage src={url} alt="photo.png" className="max-h-48 rounded-xl" />
  */
-export function ZoomableImage({ src, alt, className, title, filename }: {
+export function ZoomableImage({ src, alt, className, title, filename, lazy, onError }: {
   src: string
   alt: string
   /** For the small picture in the page. */
@@ -47,6 +47,10 @@ export function ZoomableImage({ src, alt, className, title, filename }: {
   title?: string
   /** Offered as the name when downloading. */
   filename?: string
+  /** Load it only once it is near the visible part of the page. */
+  lazy?: boolean
+  /** It couldn't be loaded. */
+  onError?: () => void
 }) {
   const thumb = useRef<HTMLImageElement>(null)
   const reduce = useReducedMotion()
@@ -88,7 +92,7 @@ export function ZoomableImage({ src, alt, className, title, filename }: {
     <>
       <button type="button" onClick={show} title={title} aria-label={t('View {alt}', { alt })}
         className="inline-block cursor-zoom-in rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
-        <img ref={thumb} src={src} alt={alt} className={cn(className, away && 'invisible')} />
+        <img ref={thumb} loading={lazy ? 'lazy' : undefined} src={src} alt={alt} onError={onError} className={cn(className, away && 'invisible')} />
       </button>
 
       <RadixDialog.Root open={open} onOpenChange={(next) => (next ? show() : close())}>

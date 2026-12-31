@@ -6,7 +6,7 @@
  * `step_update` events carry a `step_index` and stream text deltas or tool state updates
  * in place; we merge updates for the same `step_index` into one timeline item.
  */
-import type { Json, TimelineItem, ToolCall, ToolResult } from './timelineTypes'
+import type { Json, TimelineItem, ToolCall, ToolResult, ViewedImage } from './timelineTypes'
 
 const obj = (v: unknown): Json | undefined => (v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : undefined)
 const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined)
@@ -22,14 +22,18 @@ const num = (v: unknown): number | undefined => {
 const TERMINAL_TOOL_STATUS = new Set(['DONE', 'SUCCESS', 'COMPLETED', 'ERROR', 'FAILED', 'CANCELLED', 'DENIED'])
 const ERROR_TOOL_STATUS = new Set(['ERROR', 'FAILED', 'DENIED'])
 
+const IMAGE_FILE = /\.(png|jpe?g|gif|webp)$/i
+
 export interface AgyTimelineState {
   textSteps: Map<number, Extract<TimelineItem, { kind: 'text' }>>
   thinkingSteps: Map<number, Extract<TimelineItem, { kind: 'thinking' }>>
   toolSteps: Map<number, ToolCall>
+  /** The image files `view_file` opened: the event that names one (its computer has the file). */
+  viewed: Map<number, ViewedImage>
 }
 
 export function createAgyState(): AgyTimelineState {
-  return { textSteps: new Map(), thinkingSteps: new Map(), toolSteps: new Map() }
+  return { textSteps: new Map(), thinkingSteps: new Map(), toolSteps: new Map(), viewed: new Map() }
 }
 
 function asText(v: unknown): string {
@@ -132,13 +136,16 @@ export function applyAgyEvent(
         if (Object.keys(params).length > 0) call.input = { ...call.input, ...params }
         call.trimmed ||= trimmed
       }
+      const path = str(params.AbsolutePath)
+      if (name === 'view_file' && path && IMAGE_FILE.test(path)) state.viewed.set(stepIdx, { seq, position: 0 })
       const toolStatus = str(tool.status)?.toUpperCase() ?? stepStatus
       const hasOutput = tool.output !== undefined || tool.result !== undefined || tool.response !== undefined
       const errText = str(tool.error)
       if (hasOutput || errText || TERMINAL_TOOL_STATUS.has(toolStatus)) {
         const isError = Boolean(errText) || ERROR_TOOL_STATUS.has(toolStatus)
         const text = errText ?? asText(tool.output ?? tool.result ?? tool.response)
-        const result: ToolResult = { seq, text, images: 0, trimmed, isError }
+        const viewed = state.viewed.get(stepIdx)
+        const result: ToolResult = { seq, text, images: viewed && !isError ? [viewed] : [], trimmed, isError }
         call.result = result
       }
     }
@@ -156,7 +163,7 @@ export function applyAgyEvent(
       const summary = str(sub.summary) ?? str(sub.output)
       const subStatus = str(sub.status)?.toUpperCase() ?? stepStatus
       if (summary || TERMINAL_TOOL_STATUS.has(subStatus)) {
-        call.result = { seq, text: summary ?? '', images: 0, trimmed, isError: ERROR_TOOL_STATUS.has(subStatus) }
+        call.result = { seq, text: summary ?? '', images: [], trimmed, isError: ERROR_TOOL_STATUS.has(subStatus) }
       }
     }
     return

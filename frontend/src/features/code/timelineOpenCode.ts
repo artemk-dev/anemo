@@ -119,7 +119,9 @@ export function applyOpenCodeEvent(
     if (hasOut || status === 'completed' || status === 'error') {
       const isError = status === 'error' || Boolean(toolState.error)
       const text = str(toolState.error) ?? asText(toolState.output)
-      call.result = { seq, text, images: 0, trimmed, isError }
+      const files = Array.isArray(toolState.attachments) ? toolState.attachments : []
+      const images = files.filter((f) => str(obj(f)?.mime)?.startsWith('image/')).map((_, position) => ({ seq, position }))
+      call.result = { seq, text, images, trimmed, isError }
     }
     return
   }
