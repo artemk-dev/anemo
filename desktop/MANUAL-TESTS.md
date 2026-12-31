@@ -378,6 +378,14 @@ the end after the last answer); these need a real computer and account:
 96. **Older jobs**: a job started by `cc.ps1` (or by Anemo Desktop 1.8): a message written
     while it runs waits ("sent as a follow-up when it ends") and becomes the next follow-up
     when the job ends, also with the browser closed.
+97. **Images a job looks at**: ask a job to open a screenshot with Read: it shows in the
+    timeline under the call without opening it, and large on a tap. Quit Anemo Desktop: an
+    image seen before still shows, a new one says the computer is offline; start it again and
+    press Retry.
+98. **Switch engines**: on a finished Claude Code job, pick OpenCode (or Antigravity) under
+    Engine in the follow-up box and ask "what did we do so far?": the answer knows, the
+    thread says "Switched from Claude Code to OpenCode", and the prompt shown is only yours.
+    Switch back: Claude Code resumes its own session and knows both parts.
 
 ## Platforms
 

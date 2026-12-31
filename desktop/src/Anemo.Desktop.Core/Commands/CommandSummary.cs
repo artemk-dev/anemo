@@ -36,6 +36,7 @@ public static class CommandSummary
                 + (Str("follow_job_id") is { } follow ? $"a follow-up of job {Short(follow)}" : $"project {Short(Str("project"))}")
                 + $", a prompt of {Length("prompt")} characters",
             "code_cancel" => $"job {Short(Str("job_id"))}",
+            "code_image" => $"image {Num("position")} of event {Num("seq")} of job {Short(Str("job_id"))}",
             "code_git_graph" => GitTarget() + (command["fetch"] is JsonValue f && f.TryGetValue<bool>(out var fetch) && fetch ? ", fetch" : ""),
             "code_git_commit" => $"{GitTarget()}, commit {Short(Str("hash"))}",
             "code_git_cache_clear" => "",
