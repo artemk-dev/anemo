@@ -7,7 +7,8 @@
  *  - `CodeOptionFields`: three labelled fields, side by side from `sm` up (the New job
  *    dialog, the device's defaults).
  *  - `CodeOptionPills`: three small pills that wrap (the follow-up box), where the first
- *    choice is "as before" (the thread's options stay).
+ *    choice is "as before" (the thread's options stay), and in front of them the engine
+ *    when the computer has another one to go on with (code-sessions.md §17).
  */
 import { useState } from 'react'
 import { Select, type SelectOption } from '@/components/ui/Select'
@@ -15,7 +16,8 @@ import { Field, Input } from '@/components/ui/Input'
 import { cn } from '@/lib/cn'
 import { msg, t } from '@/lib/i18n'
 import type { CodeEffort, CodeEngine, CodeModel, CodeOpenCodeModels, CodeSubagentModel } from './api'
-import { AGY_MODELS, AGY_MODEL_LABELS, EFFORT_LABELS, MODEL_LABELS, shortModel } from './codeCommands'
+import { AGY_MODELS, AGY_MODEL_LABELS, EFFORT_LABELS, ENGINE_LABELS, MODEL_LABELS, shortModel } from './codeCommands'
+import { CODE_ENGINES } from './engines'
 
 const MODELS: CodeModel[] = ['opus', 'sonnet', 'haiku']
 const EFFORTS: CodeEffort[] = ['low', 'medium', 'high', 'xhigh', 'max']
@@ -216,6 +218,8 @@ export function CodeOptionFields(p: CodeOptionValues) {
 
 /** A choice the follow-up box makes: undefined keeps the thread's. */
 export interface CodeOptionChoice {
+  /** Another engine than the thread's: the other options are then that engine's. */
+  engine?: CodeEngine
   model?: '' | CodeModel
   effort?: '' | CodeEffort
   subagent_model?: '' | CodeSubagentModel
@@ -224,23 +228,35 @@ export interface CodeOptionChoice {
 const SAME = '='
 
 /** The follow-up box's options: "as before" first; a choice is sent with the next message. */
-export function CodeOptionPills({ value, onChange, options, engine = 'claude', disabled, openCodeModels }: {
+export function CodeOptionPills({ value, onChange, options, engine: current = 'claude', engines = [], disabled, openCodeModels }: {
   value: CodeOptionChoice
   onChange: (v: CodeOptionChoice) => void
   options: boolean
+  /** The thread's engine. */
   engine?: CodeEngine
+  /** The engines the computer has. */
+  engines?: readonly CodeEngine[]
   disabled?: boolean
   openCodeModels?: CodeOpenCodeModels
 }) {
+  const engine = value.engine ?? current
+  const switching = engine !== current
   const hideSubagents = engine === 'antigravity' || engine === 'opencode'
-  const same = t('as before')
   const none = t(DEFAULT)
+  // Another engine has nothing to keep: its choices start at its default on the computer.
+  const same = switching ? none : t('as before')
   const pick = <K extends keyof CodeOptionChoice>(key: K) => (v: string) =>
     onChange({ ...value, [key]: v === SAME ? undefined : (v as CodeOptionChoice[K]) })
   const shown = (v: string | undefined) => (v === undefined ? SAME : v)
-  const withSame = (list: SelectOption[]): SelectOption[] => [{ value: SAME, label: same }, ...list]
+  const withSame = (list: SelectOption[]): SelectOption[] => [{ value: SAME, label: same }, ...(switching ? list.filter((o) => o.value !== '') : list)]
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-1.5" data-testid="code-option-pills">
+      {engines.some((e) => e !== current) && (
+        <Select variant="pill" aria-label={t('Engine')} disabled={disabled} value={engine}
+          onValueChange={(v) => onChange(v === current ? {} : { engine: v as CodeEngine })}
+          display={<span className="truncate">{t('Engine')}: {ENGINE_LABELS[engine]}</span>}
+          options={CODE_ENGINES.filter((e) => e === current || engines.includes(e)).map((e) => ({ value: e, label: ENGINE_LABELS[e] }))} />
+      )}
       <Select variant="pill" aria-label={t('Model')} disabled={disabled} value={shown(value.model)} onValueChange={pick('model')}
         display={<span className="truncate">{t('Model')}: {value.model === undefined ? same : value.model ? modelLabel(value.model, engine, openCodeModels) : none}</span>}
         options={withSame(modelOptions(none, engine, value.model || undefined, openCodeModels, false))} />

@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, useLocation } from 'react-router'
@@ -445,5 +445,42 @@ describe('a job started with images', () => {
       ['/api/attachments/att-1/content', '1-mockup.png'],
       ['/api/attachments/att-2/content', '2-old.png'],
     ])
+  })
+})
+
+describe('an image the job looked at', () => {
+  const read = [
+    event(1, { type: 'assistant', message: { content: [{ type: 'tool_use', id: 't', name: 'Read', input: { file_path: 'C:\\dev\\shot.png' } }] } }),
+    event(2, { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: '…' } }] }] } }, { kind: 'user' }),
+  ]
+
+  it('is in the timeline without opening its row, from this server', async () => {
+    thread = [codeJob({ id: 'v1' })]
+    events = { v1: read }
+    show('v1')
+    const img = await screen.findByRole('img', { name: 'shot.png' })
+    expect(img).toHaveAttribute('src', '/api/code/jobs/v1/events/2/images/0')
+    expect(img).toHaveAttribute('loading', 'lazy')
+  })
+
+  it('says why it can’t be shown, and tries again', async () => {
+    thread = [codeJob({ id: 'v1' })]
+    events = { v1: read }
+    show('v1')
+    const img = await screen.findByRole('img', { name: 'shot.png' })
+    vi.mocked(api.GET).mockResolvedValueOnce({ error: { error: { code: 'device_offline', message: 'Desk PC is offline.' } }, response: { ok: false, status: 409 } } as never)
+    fireEvent.error(img)
+    expect(await screen.findByText(/This image can’t be shown\. Desk PC is offline\./)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(screen.getByRole('img', { name: 'shot.png' })).toBeInTheDocument()
+  })
+})
+
+describe('a thread that changed engines', () => {
+  it('says so where it did', async () => {
+    thread = [codeJob({ id: 's1' }), codeJob({ id: 's2', thread_id: 's1', engine: 'opencode', switched_from: 'claude' })]
+    events = {}
+    show('s2')
+    expect(await screen.findByText(/Switched from Claude Code to OpenCode · started/)).toBeInTheDocument()
   })
 })

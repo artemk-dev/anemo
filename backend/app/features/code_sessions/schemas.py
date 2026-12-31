@@ -97,6 +97,8 @@ class CodeJobOut(BaseModel):
     conversation_title: str | None = None
     # The images sent with its prompt (only for a job Anemo started with images).
     images: list[CodeImageOut] = []
+    # The engine the thread ran on until this job took it over (§17; None: the same one).
+    switched_from: CodeEngine | None = None
     # The token counts of its last result (None: no result yet, or none given).
     tokens: CodeTokensOut | None = None
     # It takes messages while it runs now (§15).
@@ -163,6 +165,7 @@ class CodeMessageOut(BaseModel):
     delivered_at: datetime | None
     delivered_seq: int | None  # the seq of its echo in the job's events
     follow_up_job_id: uuid.UUID | None
+    engine: CodeEngine | None = None  # it goes on with this engine (§17)
 
 
 class CodeJobDetailOut(BaseModel):
@@ -305,8 +308,13 @@ class CodeMessageIn(BaseModel):
     now: bool | None = Field(
         None, description="Interrupt the job's current step and send it at once (default: queue)"
     )
-    # Different options for the thread from here on (spec 45 §3): a running job is then
+    # Different options for the thread from here on (spec 45 §3, §17): a running job is then
     # stopped and its session resumed with them, the message as its prompt.
+    engine: CodeEngine | None = Field(
+        None,
+        description="Go on with this engine: the thread stays, and what happened so far is "
+        "handed over (default: the engine of the thread's last job)",
+    )
     model: str | None = Field(None, pattern=MODEL_IN)
     effort: EffortIn | None = Field(
         None, description="Reasoning effort; empty: engine default; omitted: computer default"
@@ -318,6 +326,11 @@ class CodeMessageIn(BaseModel):
 
 class CodeFollowUpIn(BaseModel):
     prompt: str = Field(min_length=1, max_length=100_000)
+    engine: CodeEngine | None = Field(
+        None,
+        description="Go on with this engine: the thread stays, and what happened so far is "
+        "handed over (default: the engine of the thread's last job)",
+    )
     model: str | None = Field(None, pattern=MODEL_IN)
     max_turns: int | None = Field(None, ge=1, le=500)
     effort: EffortIn | None = Field(

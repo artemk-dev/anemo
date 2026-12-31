@@ -16,6 +16,7 @@ import { t } from '@/lib/i18n'
 import { type CodeImage, imageIds } from './codeImages'
 import type { CodeJob, CodeJobState } from './threads'
 import { type CodeEvent, contiguousSeq, mergeEvents } from './timeline'
+import type { ViewedImage } from './timelineTypes'
 
 export type CodeJobList = Schemas['CodeJobListOut']
 export type CodeJobDetail = Schemas['CodeJobDetailOut']
@@ -176,6 +177,8 @@ export type CodeSubagentModel = 'haiku' | 'sonnet' | 'opus'
  * a follow-up), else the computer's default (Settings → Devices); '' the engine's own default.
  */
 export interface CodeOptions {
+  /** A follow-up's other engine: it takes the thread over, told what happened so far (§17). */
+  engine?: CodeEngine
   model?: '' | CodeModel
   effort?: '' | CodeEffort
   subagent_model?: '' | CodeSubagentModel
@@ -533,4 +536,21 @@ export function useCodeEvents(jobId: string, { live, lastSeq }: { live: boolean;
   }, [jobId, live, qc])
 
   return query
+}
+
+/** An image a job looked at (§18), from this server. */
+export const viewedImageUrl = (jobId: string, image: ViewedImage) =>
+  `/api/code/jobs/${encodeURIComponent(jobId)}/events/${image.seq}/images/${image.position}`
+
+/** Why such an image didn't load ('' when it does now). */
+export async function viewedImageProblem(jobId: string, image: ViewedImage): Promise<string> {
+  try {
+    unwrap(await api.GET('/api/code/jobs/{job_id}/events/{seq}/images/{position}', {
+      params: { path: { job_id: jobId, seq: image.seq, position: image.position } },
+      parseAs: 'blob',
+    }))
+    return ''
+  } catch (err) {
+    return errorMessage(err)
+  }
 }

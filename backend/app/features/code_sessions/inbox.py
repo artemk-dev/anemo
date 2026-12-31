@@ -34,6 +34,7 @@ def message_out(message: CodeMessage) -> CodeMessageOut:
         delivered_at=message.delivered_at,
         delivered_seq=message.delivered_seq,
         follow_up_job_id=message.follow_up_job_id,
+        engine=(message.options or {}).get("engine"),  # type: ignore[arg-type]  # one of them
     )
 
 

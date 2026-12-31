@@ -213,7 +213,11 @@ function JobPart({ job, index, last, agent, agents, onMain }: { job: CodeJob; in
         {index > 0 && (
           <div className="my-3 flex items-center gap-3 text-xs font-medium text-subtle" role="separator">
             <span className="h-px flex-1 bg-border" />
-            {t('Follow-up · started {when}', { when: formatWhen(job.started_at) })}
+            <span className="min-w-0 text-center">
+              {job.switched_from
+                ? t('Switched from {from} to {to} · started {when}', { from: ENGINE_LABELS[job.switched_from], to: ENGINE_LABELS[job.engine], when: formatWhen(job.started_at) })
+                : t('Follow-up · started {when}', { when: formatWhen(job.started_at) })}
+            </span>
             <span className="h-px flex-1 bg-border" />
           </div>
         )}
@@ -279,6 +283,8 @@ function Header({ thread }: { thread: CodeJob[] }) {
   const pr = pullRequest(thread.map((j) => j.pr_url).filter(Boolean).at(-1))
   const branch = latest.branch ?? thread.map((j) => j.branch).filter(Boolean).at(-1)
   const session = latest.session_id
+  // OpenCode's cost is money spent; with a job of a subscription in the thread it isn't.
+  const onlyOpenCode = thread.every((j) => j.engine === 'opencode')
   return (
     <header className="mb-4 px-2">
       <h2 className="break-words text-xl font-semibold [overflow-wrap:anywhere]">{jobTitle(first) || t('(no title)')}</h2>
@@ -318,8 +324,8 @@ function Header({ thread }: { thread: CodeJob[] }) {
         {latest.effort && <Stat label={t('Effort')}>{t(EFFORT_LABELS[latest.effort] ?? latest.effort)}</Stat>}
         {latest.subagent_model && <Stat label={t('Sub-agents')}>{MODEL_LABELS[latest.subagent_model] ?? latest.subagent_model}</Stat>}
         {summary.turns !== null && <Stat label={t('Turns')}>{summary.turns}</Stat>}
-        {summary.costUsd !== null && (latest.engine === 'opencode' ? summary.costUsd > 0 : true) && (
-          <Stat label={latest.engine === 'opencode' ? t('Cost') : t('API-equivalent cost')}>{formatCost(summary.costUsd)}</Stat>
+        {summary.costUsd !== null && (onlyOpenCode ? summary.costUsd > 0 : true) && (
+          <Stat label={onlyOpenCode ? t('Cost') : t('API-equivalent cost')}>{formatCost(summary.costUsd)}</Stat>
         )}
         {summary.tokens && <Stat label={t('Cache hits')}><CacheHits tokens={summary.tokens} hint /></Stat>}
         {session && (

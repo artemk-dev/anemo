@@ -4540,6 +4540,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/code/jobs/{job_id}/events/{seq}/images/{position}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Job Image
+         * @description An image the job looked at: number `position` in the event `seq`. Read from its
+         *     computer the first time (which must be online), kept with the job after that.
+         */
+        get: operations["job_image_api_code_jobs__job_id__events__seq__images__position__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/code/jobs/{job_id}/stream": {
         parameters: {
             query?: never;
@@ -4612,7 +4633,8 @@ export interface paths {
         put?: never;
         /**
          * Follow Up
-         * @description Resume the session of the thread's last job (it must have ended): the new job.
+         * @description Resume the session of the thread's last job (it must have ended): the new job. With
+         *     another `engine`, that one takes the thread over, told what happened so far.
          */
         post: operations["follow_up_api_code_jobs__job_id__follow_up_post"];
         delete?: never;
@@ -4634,8 +4656,8 @@ export interface paths {
          * Send Message
          * @description A message for the thread: handed to its running job, which takes it in at its next
          *     step (`now`: after interrupting the current one), or sent as the next follow-up when
-         *     the job can't take it or has ended. With other `model`, `effort` or
-         *     `subagent_model`, a running job is stopped and its session resumed with them.
+         *     the job can't take it or has ended. With another `engine`, `model`,
+         *     `effort` or `subagent_model`, a running job is stopped and the thread goes on with them.
          */
         post: operations["send_message_api_code_jobs__job_id__messages_post"];
         delete?: never;
@@ -7989,6 +8011,11 @@ export interface components {
         CodeFollowUpIn: {
             /** Prompt */
             prompt: string;
+            /**
+             * Engine
+             * @description Go on with this engine: the thread stays, and what happened so far is handed over (default: the engine of the thread's last job)
+             */
+            engine?: ("claude" | "antigravity" | "opencode") | null;
             /** Model */
             model?: string | null;
             /** Max Turns */
@@ -8223,6 +8250,8 @@ export interface components {
              * @default []
              */
             images: components["schemas"]["CodeImageOut"][];
+            /** Switched From */
+            switched_from?: ("claude" | "antigravity" | "opencode") | null;
             tokens?: components["schemas"]["CodeTokensOut"] | null;
             /**
              * Input Open
@@ -8266,6 +8295,11 @@ export interface components {
              * @description Interrupt the job's current step and send it at once (default: queue)
              */
             now?: boolean | null;
+            /**
+             * Engine
+             * @description Go on with this engine: the thread stays, and what happened so far is handed over (default: the engine of the thread's last job)
+             */
+            engine?: ("claude" | "antigravity" | "opencode") | null;
             /** Model */
             model?: string | null;
             /**
@@ -8331,6 +8365,8 @@ export interface components {
             delivered_seq: number | null;
             /** Follow Up Job Id */
             follow_up_job_id: string | null;
+            /** Engine */
+            engine?: ("claude" | "antigravity" | "opencode") | null;
         };
         /**
          * CodeOpenCodeModelOut
@@ -26395,6 +26431,39 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CodeEventsOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    job_image_api_code_jobs__job_id__events__seq__images__position__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+                seq: number;
+                position: number;
+            };
+            cookie?: {
+                aiw_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

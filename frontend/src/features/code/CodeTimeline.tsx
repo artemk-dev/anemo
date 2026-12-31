@@ -18,6 +18,7 @@ import { AgentFacts, AgentStatusIcon } from './AgentSidebar'
 import { JobContext } from './jobContext'
 import { TodoChecklist, TrimmedMark } from './parts'
 import { logPath } from './threads'
+import { ViewedImages } from './ViewedImages'
 import {
   type FileDiff, type TimelineItem, type ToolCall, EDIT_TOOLS, TASK_TOOLS, diffOf, pathOf, readRange, shellOutput, subjectOf, toTodos,
 } from './timeline'
@@ -41,13 +42,9 @@ const ICONS: Record<string, LucideIcon> = {
 function ResultText({ call }: { call: ToolCall }) {
   const r = call.result
   if (!r) return null
-  if (!r.text && !r.images) return <p className="text-xs text-subtle">{t('(no output)')}</p>
-  return (
-    <div className={box}>
-      {r.text && <pre className={cn(pre, r.isError && 'text-error')}>{r.text}</pre>}
-      {r.images > 0 && <p className="border-t border-border px-2.5 py-1 text-xs text-subtle">{plural(r.images, '{n} image (not shown)', '{n} images (not shown)')}</p>}
-    </div>
-  )
+  if (r.text) return <div className={box}><pre className={cn(pre, r.isError && 'text-error')}>{r.text}</pre></div>
+  // Its images are under the row already (ViewedImages).
+  return r.images.length ? null : <p className="text-xs text-subtle">{t('(no output)')}</p>
 }
 
 function ShellBody({ call }: { call: ToolCall }) {
@@ -267,6 +264,7 @@ function ToolRow({ call, depth }: { call: ToolCall; depth: number }) {
         <ChevronRight aria-hidden="true" className={cn('h-3.5 w-3.5 shrink-0 text-subtle transition-transform', open && 'rotate-90')} />
       </button>
       {call.trimmed && <div className="ml-7"><TrimmedMark /></div>}
+      {call.result && <ViewedImages images={call.result.images} name={pathOf(call)?.split(/[\\/]/).pop()} />}
       {open && (
         <div className="ml-7 mt-1 min-w-0 space-y-2 text-xs">
           {full && <p className="break-all font-mono text-xs text-muted">{full}</p>}

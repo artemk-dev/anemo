@@ -205,7 +205,7 @@ describe('buildTimeline', () => {
     ])
     expect(items.map((i) => i.kind)).toEqual(['other', 'text', 'tool', 'tool', 'other', 'system'])
     const orphan = tools(items)[1]
-    expect(orphan).toMatchObject({ id: 'nobody', name: '', result: { text: '', images: 1 } })
+    expect(orphan).toMatchObject({ id: 'nobody', name: '', result: { text: '', images: [{ position: 0 }] } })
   })
 })
 
@@ -366,5 +366,51 @@ describe('Antigravity stream-json timeline', () => {
     expect(sub?.name).toBe('Agent')
     expect(sub?.result).toMatchObject({ text: 'Looks clean', isError: false })
     expect(resultOf(items)).toMatchObject({ subtype: 'success', isError: false, text: 'All fixed.', durationMs: 4500, numTurns: 2 })
+  })
+
+  // The shape the server reads too (parse_agy.py): text and tool_info on the step itself.
+  it('reads the text and the tools of steps that carry them directly', () => {
+    at = 0
+    const step = (step_update: Record<string, unknown>) => ev({ event: 'step_update', step_update })
+    const tool_info = { name: 'run_command', parameters: { CommandLine: 'pytest -q' } }
+    const items = buildTimeline([
+      step({ step_index: 0, step_type: 'user_input', state: 'DONE', text_delta: 'Fix bug' }),
+      step({ step_index: 1, step_type: 'agent_response', state: 'ACTIVE', text_delta: 'Checking ' }),
+      step({ step_index: 1, step_type: 'agent_response', state: 'DONE', text_delta: 'the files.' }),
+      step({ step_index: 2, step_type: 'tool', state: 'ACTIVE', tool_name: 'run_command', tool_info }),
+      step({ step_index: 2, step_type: 'tool', state: 'DONE', tool_name: 'run_command', tool_info: { ...tool_info, output: '3 passed' } }),
+    ])
+    expect(items.map((i) => i.kind)).toEqual(['text', 'tool'])
+    expect(items[0]).toMatchObject({ text: 'Checking the files.' })
+    expect(items[1]).toMatchObject({ call: { name: 'run_command', input: { CommandLine: 'pytest -q' }, result: { text: '3 passed', isError: false } } })
+  })
+})
+
+describe('the images a job looked at', () => {
+  const image = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'iVBO…' } }
+  const imagesOf = (events: CodeEvent[]) => buildTimeline(events).flatMap((i) => (i.kind === 'tool' ? [i.call.result?.images] : []))
+
+  it('numbers the images of an event across its results', () => {
+    at = 0
+    const events = [
+      ev({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'a', name: 'Read', input: {} }, { type: 'tool_use', id: 'b', name: 'Read', input: {} }] } }),
+      ev({ type: 'user', message: { content: [
+        { type: 'tool_result', tool_use_id: 'a', content: [image, { type: 'text', text: 'x' }, image] },
+        { type: 'tool_result', tool_use_id: 'b', content: [image] },
+      ] } }),
+    ]
+    const seq = events[1].seq
+    expect(imagesOf(events)).toEqual([[{ seq, position: 0 }, { seq, position: 1 }], [{ seq, position: 2 }]])
+  })
+
+  it('finds those OpenCode attached and those Antigravity opened', () => {
+    at = 0
+    const attachments = [{ mime: 'application/pdf', url: 'x' }, { mime: 'image/png', url: 'data:…' }]
+    const oc = ev({ type: 'tool_use', part: { tool: 'read', callID: 'c', state: { status: 'completed', output: '', attachments } } })
+    expect(imagesOf([oc])).toEqual([[{ seq: oc.seq, position: 0 }]])
+    const view = (state: string, file: string, step_index: number) =>
+      ev({ event: 'step_update', step_update: { step_index, state, tool_name: 'view_file', tool_info: { parameters: { AbsolutePath: file } } } })
+    const done = view('DONE', '/dev/shot.PNG', 1)
+    expect(imagesOf([done, view('DONE', '/dev/a.ts', 2)])).toEqual([[{ seq: done.seq, position: 0 }], []])
   })
 })

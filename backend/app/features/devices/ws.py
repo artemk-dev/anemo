@@ -409,7 +409,7 @@ async def _hello(ws: WebSocket) -> dict[str, Any] | None:
 
 
 # 1.10.0: profiles, shell.analyze; 1.11.0: code.commands, code.options;
-# 1.12.0: code.engines; 1.13.0: code.opencode.
+# 1.12.0: code.engines; 1.13.0: code.opencode; 1.14.0: code.view_images.
 KNOWN_CAPABILITIES = (
     "profiles",
     "shell.analyze",
@@ -417,6 +417,7 @@ KNOWN_CAPABILITIES = (
     "code.options",
     "code.engines",
     "code.opencode",
+    "code.view_images",
 )
 
 

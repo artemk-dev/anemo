@@ -392,6 +392,47 @@ describe('Options and commands (spec 45)', () => {
     expect(screen.queryByTestId('code-option-pills')).not.toBeInTheDocument()
   })
 
+  const three = { engines: ['claude', 'antigravity', 'opencode'], engines_known: true, opencode_supported: true, options: true }
+
+  it('goes on with another engine: its own models, and what was picked for the old one is dropped', async () => {
+    show(<FollowUpBox job={ended({ device: device(three) })} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Engine, model and effort' }))
+    await pickOption('Model', 'Opus')
+    await pickOption('Engine', 'Antigravity')
+    expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent('Model: Default')
+    expect(screen.getByText('Antigravity takes over here: it gets the conversation so far with your message.')).toBeInTheDocument()
+    await pickOption('Model', 'Gemini 4 Carbon (High)')
+    await userEvent.type(screen.getByRole('textbox', { name: 'Follow-up' }), 'Your turn')
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }))
+    expect(sentOptions).toEqual([{ engine: 'antigravity', model: 'gemini-4-carbon-high' }])
+  })
+
+  it('back to the thread’s engine is no change', async () => {
+    show(<FollowUpBox job={ended({ device: device(three) })} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Engine, model and effort' }))
+    await pickOption('Engine', 'OpenCode')
+    await pickOption('Engine', 'Claude Code')
+    await userEvent.type(screen.getByRole('textbox', { name: 'Follow-up' }), 'More')
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }))
+    expect(sentOptions).toEqual([undefined])
+  })
+
+  it('a job without a session can only be taken over by another engine', async () => {
+    show(<FollowUpBox job={ended({ state: 'failed', session_id: null, device: device(three) })} />)
+    await userEvent.type(screen.getByRole('textbox', { name: 'Follow-up' }), 'Go on')
+    expect(screen.getByText(/pick another engine to go on here/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
+    await pickOption('Engine', 'OpenCode')
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }))
+    expect(sentOptions).toEqual([{ engine: 'opencode' }])
+  })
+
+  it('offers no engine when the computer has only the thread’s', async () => {
+    show(<FollowUpBox job={ended()} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Model and effort' }))
+    expect(screen.queryByRole('combobox', { name: 'Engine' })).not.toBeInTheDocument()
+  })
+
   it('says a change while the job runs restarts it, and sends the message with it', async () => {
     show(<FollowUpBox job={ended({ id: 'r1', state: 'running' })} />)
     await userEvent.click(screen.getByRole('button', { name: 'Model and effort' }))

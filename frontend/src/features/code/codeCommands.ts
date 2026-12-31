@@ -145,5 +145,5 @@ export function optionsLine(job: { effort?: string | null; subagent_model?: stri
 }
 
 /** Whether the follow-up box's choice (undefined: as before) changes anything. */
-export const choiceGiven = (c: { model?: string; effort?: string; subagent_model?: string }): boolean =>
-  c.model !== undefined || c.effort !== undefined || c.subagent_model !== undefined
+export const choiceGiven = (c: { engine?: string; model?: string; effort?: string; subagent_model?: string }): boolean =>
+  c.engine !== undefined || c.model !== undefined || c.effort !== undefined || c.subagent_model !== undefined

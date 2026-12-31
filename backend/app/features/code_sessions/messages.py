@@ -16,6 +16,7 @@ Two settles of one thread never send a message twice: a message is claimed
 
 import logging
 import uuid
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select, update
@@ -24,11 +25,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import AppError, Conflict, NotFound
 from app.core.ids import uuid7
 from app.events import bus
-from app.features.code_sessions import autocontinue, control, images, inbox, service
+from app.features.code_sessions import autocontinue, control, handover, images, inbox, service
 from app.features.code_sessions.inbox import message_out
-from app.features.code_sessions.models import TERMINAL, CodeJob, CodeMessage
+from app.features.code_sessions.models import TERMINAL, CodeEngine, CodeJob, CodeMessage
 from app.features.code_sessions.schemas import CodeMessageOut
 from app.features.devices import relay
+from app.features.devices.models import Device
 
 log = logging.getLogger(__name__)
 
@@ -85,6 +87,10 @@ async def create(
     for the thread from here on; a running job is then stopped and its session resumed
     with them, the message as the prompt."""
     last = await control.last_of_thread(db, await service.get(db, job_id))
+    if options is not None and options.engine == last.engine:
+        options = replace(options, engine=None)  # no change: nothing to stop the job for
+    elif options is not None and options.engine is not None:
+        await _check_switch(db, last, options.engine, prompt)
     ready = await images.ready(db, image_ids or [])
     # A message instead of the auto continue that waits (§16): the user decides.
     await autocontinue.cancel_for_thread(db, last.thread_id, "You sent a message meanwhile.")
@@ -104,6 +110,16 @@ async def create(
     log.info("code message queued", extra={"ctx": {"job_id": str(last.id), "now": now}})
     await settle(db, last.thread_id)
     return message_out(await _get(db, message.id))
+
+
+async def _check_switch(db: AsyncSession, last: CodeJob, engine: CodeEngine, prompt: str) -> None:
+    """Refuse a message to another engine (§17) that couldn't be sent, before the running
+    job is stopped for it. A computer that is away isn't asked: the message waits."""
+    handover.budget_for(prompt)
+    offer = await relay.online(last.device_id)
+    device = await db.get(Device, last.device_id)
+    if offer is not None and device is not None:
+        control.check_engine(device, offer, engine)
 
 
 async def _withdraw(db: AsyncSession, message: CodeMessage) -> bool:
@@ -202,10 +218,12 @@ async def _pending(
     )
 
 
-def hold_reason(job: CodeJob, *, force: bool = False) -> str | None:
+def hold_reason(job: CodeJob, *, force: bool = False, switching: bool = False) -> str | None:
     """Why the thread's waiting messages can't follow `job` up by themselves (it ended);
     None when they can. `force`: the user asked (Send now), so an unfinished job is no
-    reason."""
+    reason. `switching`: they go to another engine (§17), which needs no session."""
+    if switching:
+        return None
     if job.state in ("failed", "exited_without_result") and not force and not job.limit_hit:
         return "The job didn’t finish, so this message wasn’t sent."
     if not job.session_id:
@@ -305,12 +323,15 @@ async def _follow_up(db: AsyncSession, last: CodeJob, *, force: bool) -> None:
     )
     if not pending:
         return
-    if last.limit_hit and last.resume_state in ("scheduled", "starting") and not force:
+    asked = control.Options.merged([control.Options.of(m.options) for m in pending], last.engine)
+    switching = asked.engine is not None and asked.engine != last.engine
+    waits = last.limit_hit and last.resume_state in ("scheduled", "starting")
+    if waits and not force and not switching:
         # Written before the job stopped at the limit: they go with its continue (§16).
         note = "Sent with the job’s continue once the usage limit resets."
         await _set(db, [m.id for m in pending if m.note != note], note=note)
         return
-    reason = hold_reason(last, force=force)
+    reason = hold_reason(last, force=force, switching=switching)
     if reason is not None:
         await _set(db, [m.id for m in pending], state="held", note=reason)
         return
@@ -329,15 +350,14 @@ async def _follow_up(db: AsyncSession, last: CodeJob, *, force: bool) -> None:
     owned = [m for m in pending if m.id in claimed]
     prompt = "\n\n".join(m.prompt for m in owned)
     image_ids = [i for m in owned for i in _image_ids(m)][: images.MAX_IMAGES]
-    options = control.Options()
-    for m in owned:  # the newest message's choice wins
-        options = control.Options.of(m.options).over(options)
+    options = control.Options.merged([control.Options.of(m.options) for m in owned], last.engine)
     try:
         started = await control.follow_up(
             db,
             last.id,
             prompt=prompt[:100_000],
             image_ids=image_ids,
+            engine=options.engine,
             model=options.model,
             effort=options.effort,
             subagent_model=options.subagent_model,

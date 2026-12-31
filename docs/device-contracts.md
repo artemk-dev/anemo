@@ -271,7 +271,8 @@ fields `profile_version`, `auto` and `approval`, and the `profile_stale` result 
 `effort` and `subagent_model`; `docs/specs/45-code-commands.md`).
 1.12.0 adds multi-engine coding support (§7.7: `hello.capabilities` `code.engines`,
 `code_engines` offer field, `engine` on `code.job`/`code_start`/`code_command`, and
-Antigravity headless jobs & commands).
+Antigravity headless jobs & commands). 1.13.0 adds OpenCode (§7.8). 1.14.0 adds the images a
+job looked at (§7.9: `hello.capabilities` `code.view_images` with the `code_image` action).
 The server still supports 1.0.0: an older client simply sends no `code.*`. The server sends
 `{"type": "notice", "text": "…"}` once per connection when a client is older than the
 oldest version it supports; it keeps working where it can. A client that gets an action it
@@ -590,6 +591,24 @@ non-subscription API provider configured in Anemo Settings → Providers.
     never leave the Anemo backend and proxy tokens are never persisted to disk or CLI arguments.
 - **`code_command` (`"engine": "opencode"`):** Only `"models"` (`opencode models`, 30 s timeout)
   is allowed, used by `/models` and `GET /api/code/opencode/models`.
+
+### 7.9 The images a job looked at (Anemo Desktop 1.14.0)
+
+For clients with `"code.view_images"` in `hello.capabilities`; needs sharing only (like the
+job's log, of which it is a part).
+
+| action | fields | `state` |
+|---|---|---|
+| `code_image` | `job_id`, `seq` (the event: its line in `out.jsonl`), `position` (0–99, the image's number in it) | `{"mime": "image/png", "data": "<base64>"}` |
+
+- Images are counted per event: the `image` blocks of a Claude Code event's `tool_result`s,
+  in order; the `image/*` attachments of an OpenCode `tool_use` (`part.state.attachments`).
+  Antigravity logs no bytes: image 0 of its `view_file` step is the file its
+  `parameters.AbsolutePath` names, when that is a full path on the computer itself (never a
+  network path).
+- Only PNG, JPEG, GIF and WebP are sent, by their first bytes, of at most 8 MB: `failed`
+  otherwise. No such job, event or image, or a file that is gone: `not_found`.
+- The server never names a path: it can only ask for what the job's own log points at.
 
 ## 8. Files between the computer and the workspace (Anemo Desktop 1.7.0)
 

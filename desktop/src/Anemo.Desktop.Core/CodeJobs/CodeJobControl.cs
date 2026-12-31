@@ -276,7 +276,7 @@ public sealed partial class CodeJobControl
 
     public static bool Handles(string action) =>
         action is "code_projects" or "code_start" or "code_cancel" or "code_input" or "code_input_withdraw"
-            or "code_git_graph" or "code_git_commit" or "code_git_cache_clear" or "code_command";
+            or "code_git_graph" or "code_git_commit" or "code_git_cache_clear" or "code_command" or "code_image";
 
     /// <summary>The coding CLI engines currently on this computer's PATH (1.12.0).</summary>
     public IReadOnlyList<string> AvailableEngines() => CodeEngines.Available(_host);
@@ -380,6 +380,9 @@ public sealed partial class CodeJobControl
             case "code_git_cache_clear":
                 RequireShare(device);
                 return CacheClear();
+            case "code_image":
+                RequireShare(device);
+                return Image(args);
             case "code_command":
                 RequireStart(device);
                 return await CommandAsync(args, ct);
@@ -1479,6 +1482,21 @@ public sealed partial class CodeJobControl
         }
 
         return new JsonObject { ["job_id"] = id, ["state"] = JobStates.Cancelled };
+    }
+
+    // -- code_image (1.14.0) ------------------------------------------------------------
+
+    /// <summary>An image the job looked at (<see cref="JobImages"/>): part of sharing its log, so it needs sharing only.</summary>
+    private JsonObject Image(Args args)
+    {
+        var id = args.String("job_id", 100);
+        var folder = Path.Combine(JobsFolder, id);
+        if (!JobFolder.IsJobId(id) || !Directory.Exists(folder))
+        {
+            throw CommandException.NotFound($"There is no job {JobFolder.Cut(id, 40)}.");
+        }
+
+        return JobImages.Read(folder, args.Int("seq", 1, int.MaxValue), args.Int("position", 0, JobImages.MaxPosition));
     }
 
     // -- code_input, code_input_withdraw (§15) ------------------------------------------

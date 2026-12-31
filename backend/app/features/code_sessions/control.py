@@ -19,8 +19,15 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError, Conflict, Forbidden, NotFound
-from app.features.code_sessions import images, ingest, llm_proxy, resume, service
-from app.features.code_sessions.models import STATES, TERMINAL, CodeEngine, CodeJob, State
+from app.features.code_sessions import handover, images, ingest, llm_proxy, resume, service
+from app.features.code_sessions.models import (
+    CODE_ENGINES,
+    STATES,
+    TERMINAL,
+    CodeEngine,
+    CodeJob,
+    State,
+)
 from app.features.code_sessions.schemas import (
     CodeDeviceOut,
     CodeJobOut,
@@ -206,21 +213,22 @@ async def projects(
 
 # -- starting --------------------------------------------------------------------------------
 
-OPTION_KEYS = ("model", "effort", "subagent_model")
+OPTION_KEYS = ("engine", "model", "effort", "subagent_model")
 
 
 @dataclass(frozen=True)
 class Options:
     """What a job runs with (docs/specs/45-code-commands.md §3). None: not given (the
     thread's last job's, for a follow-up, else the computer's default from Settings →
-    Code); "": Claude Code's own default."""
+    Code); "": the CLI's own default. `engine`: the CLI a follow-up goes on with (§17)."""
 
     model: str | None = None
     effort: str | None = None
     subagent_model: str | None = None
+    engine: CodeEngine | None = None
 
     def given(self) -> bool:
-        return any(v is not None for v in (self.model, self.effort, self.subagent_model))
+        return bool(self.as_json())
 
     def over(self, base: "Options") -> "Options":
         """These, with what isn't given taken from `base`."""
@@ -230,6 +238,7 @@ class Options:
             subagent_model=(
                 self.subagent_model if self.subagent_model is not None else base.subagent_model
             ),
+            engine=self.engine or base.engine,
         )
 
     def as_json(self) -> dict[str, str]:
@@ -240,7 +249,30 @@ class Options:
         """Options kept as JSON (as_json); anything else is left out."""
         if not isinstance(raw, dict):
             return cls()
-        return cls(**{k: v for k, v in raw.items() if k in OPTION_KEYS and isinstance(v, str)})
+        kept = {k: v for k, v in raw.items() if k in OPTION_KEYS and isinstance(v, str)}
+        if kept.get("engine") not in (*CODE_ENGINES, None):
+            del kept["engine"]
+        return cls(**kept)  # type: ignore[arg-type]  # engine: checked above
+
+    @classmethod
+    def merged(cls, asked: "list[Options]", current: CodeEngine) -> "Options":
+        """Of messages in the order they were written, for a thread on `current`: the newest
+        choice wins, and what was chosen for another engine than the final one is dropped."""
+        engine = next((o.engine for o in reversed(asked) if o.engine), current)
+        out = cls()
+        for options in asked:
+            if (options.engine or current) == engine:
+                out = options.over(out)
+        return out
+
+    @classmethod
+    def inherited(cls, job: CodeJob) -> "Options":
+        """What a job that resumes the session of `job` takes over from it."""
+        return cls(
+            model=job.model if job.engine == "opencode" else None,
+            effort=job.effort,
+            subagent_model=job.subagent_model,
+        )
 
 
 async def computer_defaults(
@@ -319,6 +351,15 @@ async def default_engine(db: AsyncSession) -> CodeEngine:
     return "claude"
 
 
+@dataclass(frozen=True)
+class Switch:
+    """A job that takes a thread over from another engine (docs/specs/code-sessions.md §17)."""
+
+    thread_id: uuid.UUID
+    from_engine: CodeEngine
+    prompt: str  # what the CLI gets: the handover, then the user's message
+
+
 async def start_job(
     db: AsyncSession,
     *,
@@ -337,9 +378,10 @@ async def start_job(
     effort: str | None = None,
     subagent_model: str | None = None,
     inherited: Options | None = None,
+    switch: Switch | None = None,
 ) -> CodeJobOut:
     """Start a job on the computer and make its row at once (running, with the chat and
-    run that started it)."""
+    run that started it). `switch`: it takes a thread over from another engine (§17)."""
     device, offer = await checked_computer(db, device_id, need="start")
     ready = await images.ready(db, image_ids or [])
     if ready and not offer.code_images:
@@ -349,29 +391,16 @@ async def start_job(
         )
     resumed_engine: CodeEngine | None = None
     if follow_job_id is None and resume_session:
-        resumed = (
-            await db.execute(
-                select(
-                    CodeJob.job_key,
-                    CodeJob.model,
-                    CodeJob.effort,
-                    CodeJob.subagent_model,
-                    CodeJob.engine,
-                )
-                .where(CodeJob.device_id == device.id, CodeJob.session_id == resume_session)
-                .order_by(CodeJob.started_at.desc(), CodeJob.id.desc())
-                .limit(1)
-            )
-        ).first()
+        resumed = await db.scalar(
+            select(CodeJob)
+            .where(CodeJob.device_id == device.id, CodeJob.session_id == resume_session)
+            .order_by(CodeJob.started_at.desc(), CodeJob.id.desc())
+            .limit(1)
+        )
         if resumed is not None:
             follow_job_id = resumed.job_key
             resumed_engine = resumed.engine
-            if inherited is None:
-                inherited = Options(
-                    model=resumed.model if resumed.engine == "opencode" else None,
-                    effort=resumed.effort,
-                    subagent_model=resumed.subagent_model,
-                )
+            inherited = inherited or Options.inherited(resumed)
     chosen: CodeEngine = engine or resumed_engine or await default_engine(db)
     check_engine(device, offer, chosen)
     asked = Options(model=model, effort=effort, subagent_model=subagent_model)
@@ -379,7 +408,7 @@ async def start_job(
     options = _checked_options(device, offer, asked.over(base), asked, chosen)
     fields: dict[str, Any] = {
         "project": project,
-        "prompt": prompt,
+        "prompt": switch.prompt if switch is not None else prompt,
         "new": new,
         "resume_session": resume_session,
         "model": options.model or None,
@@ -433,6 +462,8 @@ async def start_job(
             conversation_id=conversation_id,
             run_id=run_id,
             images=[image.ref() for image in ready],
+            switched_from=switch.from_engine if switch is not None else None,
+            thread_id=switch.thread_id if switch is not None else None,
         ),
     )
     log.info(
@@ -455,6 +486,7 @@ async def follow_up(
     job_id: uuid.UUID,
     *,
     prompt: str,
+    engine: CodeEngine | None = None,
     model: str | None = None,
     max_turns: int | None = None,
     conversation_id: uuid.UUID | None = None,
@@ -463,21 +495,31 @@ async def follow_up(
     effort: str | None = None,
     subagent_model: str | None = None,
 ) -> CodeJobOut:
-    """Resume the session of the thread's last job, in its project on its computer."""
-    last = await last_of_thread(db, await service.get(db, job_id))
+    """Resume the session of the thread's last job, in its project on its computer. With
+    another `engine` than that job's, the thread goes on with it: what happened so far is
+    handed over in front of the prompt (handover.py), so it needs no session to resume."""
+    job = await service.get(db, job_id)
+    jobs = await service.thread(db, job) or [job]
+    last = jobs[-1]
     if last.state not in TERMINAL:
         raise JobRunning("The thread's last job is still running.")
+    switch: Switch | None = None
+    resumed: CodeJob | None = last
+    if engine is not None and engine != last.engine:
+        handed = await handover.prepare(db, jobs, engine, prompt)
+        switch = Switch(last.thread_id, last.engine, handed.prompt)
+        resumed = handed.earlier
+    elif not last.session_id:
+        raise NoSession("The thread's last job has no session to resume.")
     if resume.cancel(last, "You continued the thread yourself."):
         await db.commit()  # an auto continue (§16) that waited is no longer wanted
-    if not last.session_id:
-        raise NoSession("The thread's last job has no session to resume.")
     return await start_job(
         db,
         device_id=last.device_id,
         project=last.project,
         prompt=prompt,
-        engine=last.engine,
-        resume_session=last.session_id,
+        engine=engine or last.engine,
+        resume_session=resumed.session_id if resumed is not None else None,
         model=model,
         max_turns=max_turns,
         conversation_id=conversation_id,
@@ -486,11 +528,8 @@ async def follow_up(
         image_ids=image_ids,
         effort=effort,
         subagent_model=subagent_model,
-        inherited=Options(
-            model=last.model if last.engine == "opencode" else None,
-            effort=last.effort,
-            subagent_model=last.subagent_model,
-        ),
+        inherited=Options.inherited(resumed) if resumed is not None else None,
+        switch=switch,
     )
 
 
